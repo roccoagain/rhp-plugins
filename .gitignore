@@ -1,0 +1,13 @@
+.DS_Store
+
+# Build output and scratch
+build/
+
+# Made by the scripts and plugins; regenerate instead of committing
+Previews/
+Renders/
+Snapshots/
+*.zip
+
+# Code backups from before this was a git repo
+Backup/

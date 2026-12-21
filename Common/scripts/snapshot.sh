@@ -1,0 +1,9 @@
+#!/bin/bash
+# Pictures of a plugin's window with audio playing, no DAW needed. Runs "<Plugin>Tests snapshot <folder> args..." and opens each picture it prints.
+# Usage: snapshot.sh <plugin folder> <CMake target> [args...]. OUT=folder overrides <plugin>/Previews; QUIET=1 does not open them.
+set -e
+DIR="$(cd "$1" && pwd)"; NAME="$2"; shift 2; cd "$DIR"
+[ -f build/build.ninja ] || cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target "${NAME}Tests" > build/build.log 2>&1 || { grep -E -A4 "error|FAILED" build/build.log; exit 1; }
+OUT="${OUT:-$DIR/Previews}"; mkdir -p "$OUT"
+"build/${NAME}Tests_artefacts/Release/${NAME}Tests" snapshot "$OUT" "$@" | while read -r f; do echo "$f"; [ -n "$QUIET" ] || open "$f"; done

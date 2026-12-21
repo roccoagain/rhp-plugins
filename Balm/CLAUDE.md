@@ -1,0 +1,7 @@
+# Balm
+Finds resonances that stick out and turns down only those, only while they happen (the same job as oeksound's soothe; own design and code).
+- Keep everything in this folder: `Previews/`, `Renders/`, `Backup/`, `build/tmp/`. Only an approved install goes elsewhere.
+- `Source/Engine.h` is all the DSP. Each frame: spectrum -> band levels on a log grid -> how far each point rises above its two-octave surroundings -> cut in dB -> attack/release.
+- Two ways to apply the same cuts: normal (overlap-add, linear phase, latency = one frame, 2048 at 48 kHz) and No latency (minimum-phase FIR).
+- Band "sensitivity" scales Depth at that frequency. It never EQs the sound.
+- Presets are in `Source/Presets.h`, named by the problem they fix or the technique. Anything a preset doesn't list goes back to its default.
