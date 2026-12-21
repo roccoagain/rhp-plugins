@@ -1,264 +1,390 @@
 #pragma once
 #include "Bands.h"
 #include <Accelerate/Accelerate.h>
-#include <juce_dsp/juce_dsp.h>
 #include <atomic>
+#include <juce_dsp/juce_dsp.h>
 #include <memory>
 #include <vector>
 
-namespace balm
-{
-struct Settings
-{
-    float depth = 0.5f, detail = 0.5f, maxCut = 18, attack = 0.005f, release = 0.06f;   // 0..1, 0..1, dB, seconds, seconds
-    float detailTilt = 0, speedTilt = 0, link = 1, mix = 1, trim = 1;                   // -1..1, -1..1, 0..1, 0..1, gain
+namespace balm {
+struct Settings {
+    float depth = 0.5f, detail = 0.5f, maxCut = 18, attack = 0.005f,
+          release = 0.06f;                                            // 0..1, 0..1, dB, seconds, seconds
+    float detailTilt = 0, speedTilt = 0, link = 1, mix = 1, trim = 1; // -1..1, -1..1, 0..1, 0..1, gain
     bool hard = false, midSide = false, external = false, delta = false, live = false, bypass = false;
     Bands bands;
 };
 
 // Points evenly spaced in octaves from 20 Hz. All decisions are made here, then spread onto the FFT bins.
 constexpr int perOctave = 48, gridSize = perOctave * 10;
-inline float gridHz (int g) { return 20 * std::exp2 ((float) g / perOctave); }
+inline float gridHz(int g) { return 20 * std::exp2((float)g / perOctave); }
 
-class Engine
-{
+class Engine {
 public:
-    struct View { std::array<std::atomic<float>, gridSize> level {}, cut {}; };   // dB, for the window
+    struct View {
+        std::array<std::atomic<float>, gridSize> level{}, cut{};
+    }; // dB, for the window
     View view;
 
-    static int frameFor (double rate) { return rate > 140000 ? 8192 : rate > 70000 ? 4096 : 2048; }
-    static int latencyFor (double rate, bool live) { return live ? 0 : frameFor (rate); }
+    static int frameFor(double rate) { return rate > 140000 ? 8192 : rate > 70000 ? 4096 : 2048; }
+    static int latencyFor(double rate, bool live) { return live ? 0 : frameFor(rate); }
 
-    void prepare (double sampleRate)
-    {
-        rate = sampleRate; N = frameFor (rate); half = N / 2; taps = half;
-        fft = std::make_unique<juce::dsp::FFT> ((int) std::log2 (N));
-        for (auto* set : { &main, &side }) for (auto& v : *set) v.assign ((size_t) N * 2, 0.f);
-        for (auto& v : ola) v.assign ((size_t) N, 0.f);
-        for (auto* set : { &firOld, &firNew }) for (auto& v : *set) v.assign ((size_t) taps, 0.f);
-        for (auto& v : spec) v.assign ((size_t) N * 2, 0.f);
-        work.assign ((size_t) N * 2, 0.f); cum.assign ((size_t) half + 2, 0.0); gainDb.assign ((size_t) half + 1, 0.f);
-        wetA.assign ((size_t) N, 0.f); wetB.assign ((size_t) N, 0.f);
+    void prepare(double sampleRate) {
+        rate = sampleRate;
+        N = frameFor(rate);
+        half = N / 2;
+        taps = half;
+        fft = std::make_unique<juce::dsp::FFT>((int)std::log2(N));
+        for (auto *set : {&main, &side})
+            for (auto &v : *set)
+                v.assign((size_t)N * 2, 0.f);
+        for (auto &v : ola)
+            v.assign((size_t)N, 0.f);
+        for (auto *set : {&firOld, &firNew})
+            for (auto &v : *set)
+                v.assign((size_t)taps, 0.f);
+        for (auto &v : spec)
+            v.assign((size_t)N * 2, 0.f);
+        work.assign((size_t)N * 2, 0.f);
+        cum.assign((size_t)half + 2, 0.0);
+        gainDb.assign((size_t)half + 1, 0.f);
+        wetA.assign((size_t)N, 0.f);
+        wetB.assign((size_t)N, 0.f);
         const double tau = juce::MathConstants<double>::twoPi;
         // Normal: root-Hann both ways, so the frames add back up to the input.
         // Live: a long rise and a short fall, so the newest sound counts and it reacts sooner.
-        sineWindow.resize ((size_t) N); liveWindow.resize ((size_t) N);
+        sineWindow.resize((size_t)N);
+        liveWindow.resize((size_t)N);
         const int fall = N / 8, climb = N - fall;
-        for (int i = 0; i < N; ++i)
-        {
-            sineWindow[(size_t) i] = (float) std::sqrt (0.5 - 0.5 * std::cos (tau * i / N));
-            liveWindow[(size_t) i] = (float) (i < climb ? 0.5 - 0.5 * std::cos (tau * i / (2 * climb)) : 0.5 + 0.5 * std::cos (tau * (i - climb) / (2 * fall)));
+        for (int i = 0; i < N; ++i) {
+            sineWindow[(size_t)i] = (float)std::sqrt(0.5 - 0.5 * std::cos(tau * i / N));
+            liveWindow[(size_t)i] = (float)(i < climb ? 0.5 - 0.5 * std::cos(tau * i / (2 * climb))
+                                                      : 0.5 + 0.5 * std::cos(tau * (i - climb) / (2 * fall)));
         }
-        const float binHz = (float) (rate / N);
-        binAt.resize ((size_t) half + 1);
-        for (int k = 0; k <= half; ++k) binAt[(size_t) k] = std::clamp (perOctave * std::log2 (std::max (1.f, k * binHz) / 20), 0.f, gridSize - 1.001f);
-        ready = false; reset();
+        const float binHz = (float)(rate / N);
+        binAt.resize((size_t)half + 1);
+        for (int k = 0; k <= half; ++k)
+            binAt[(size_t)k] = std::clamp(perOctave * std::log2(std::max(1.f, k * binHz) / 20), 0.f, gridSize - 1.001f);
+        ready = false;
+        reset();
     }
-    void reset()
-    {
-        for (auto* set : { &main, &side, &ola }) for (auto& v : *set) std::fill (v.begin(), v.end(), 0.f);
-        for (auto* set : { &firOld, &firNew }) for (auto& v : *set) { std::fill (v.begin(), v.end(), 0.f); if (! v.empty()) v[0] = 1; }
-        for (auto& c : cut) c.fill (0);
-        for (auto& v : view.cut) v = 0;
-        for (auto& v : view.level) v = -120;
-        pos = 0; sinceReset = 0; gate = 0;
+    void reset() {
+        for (auto *set : {&main, &side, &ola})
+            for (auto &v : *set)
+                std::fill(v.begin(), v.end(), 0.f);
+        for (auto *set : {&firOld, &firNew})
+            for (auto &v : *set) {
+                std::fill(v.begin(), v.end(), 0.f);
+                if (!v.empty())
+                    v[0] = 1;
+            }
+        for (auto &c : cut)
+            c.fill(0);
+        for (auto &v : view.cut)
+            v = 0;
+        for (auto &v : view.level)
+            v = -120;
+        pos = 0;
+        sinceReset = 0;
+        gate = 0;
     }
 
     // sc may be null. Any block size.
-    void process (float* const* io, const float* const* sc, int channels, int n, const Settings& next)
-    {
-        const bool first = ! ready;
+    void process(float *const *io, const float *const *sc, int channels, int n, const Settings &next) {
+        const bool first = !ready;
         if (first || next.bands != s.bands)
-            for (int c = 0; c < 2; ++c) for (int g = 0; g < gridSize; ++g) weight[(size_t) c][(size_t) g] = std::pow (10.f, sensitivityDb (next.bands, gridHz (g), channels == 1 ? -1 : c) / 20);
-        const bool live = s.live, ms = s.midSide; s = next; ready = true; chans = std::min (channels, 2);
-        if (! first) { s.live = live; s.midSide = ms; }    // these change below, once the sound has faded out
+            for (int c = 0; c < 2; ++c)
+                for (int g = 0; g < gridSize; ++g)
+                    weight[(size_t)c][(size_t)g] =
+                        std::pow(10.f, sensitivityDb(next.bands, gridHz(g), channels == 1 ? -1 : c) / 20);
+        const bool live = s.live, ms = s.midSide;
+        s = next;
+        ready = true;
+        chans = std::min(channels, 2);
+        if (!first) {
+            s.live = live;
+            s.midSide = ms;
+        } // these change below, once the sound has faded out
         useSide = s.external && sc != nullptr;
-        const float dryTo = s.bypass ? 1 : s.delta ? 1 : 1 - s.mix, wetTo = s.bypass ? 0 : s.delta ? -1 : s.mix * s.trim;
-        if (first) { dryGain = dryTo; wetGain = wetTo; }
-        const float glide = 1 - (float) std::exp (-1 / (0.01 * rate));
+        const float dryTo = s.bypass  ? 1
+                            : s.delta ? 1
+                                      : 1 - s.mix,
+                    wetTo = s.bypass  ? 0
+                            : s.delta ? -1
+                                      : s.mix * s.trim;
+        if (first) {
+            dryGain = dryTo;
+            wetGain = wetTo;
+        }
+        const float glide = 1 - (float)std::exp(-1 / (0.01 * rate));
 
-        for (int at = 0; at < n;)
-        {
+        for (int at = 0; at < n;) {
             leaving = s.live != next.live || s.midSide != next.midSide;
-            if (leaving && gate <= 0) { reset(); s.live = next.live; s.midSide = next.midSide; leaving = false; }
+            if (leaving && gate <= 0) {
+                reset();
+                s.live = next.live;
+                s.midSide = next.midSide;
+                leaving = false;
+            }
             hop = s.live ? N / 16 : N / 8;
-            const int k = std::min (n - at, hop - pos % hop);
-            chunk (io, sc, at, k, dryTo, wetTo, glide);
-            at += k; pos += k;
-            if (pos % hop == 0) { if (pos == N) pos = 0; frame(); }
+            const int k = std::min(n - at, hop - pos % hop);
+            chunk(io, sc, at, k, dryTo, wetTo, glide);
+            at += k;
+            pos += k;
+            if (pos % hop == 0) {
+                if (pos == N)
+                    pos = 0;
+                frame();
+            }
         }
     }
 
 private:
     using Channels = std::array<std::vector<float>, 2>;
-    double rate = 48000; int N = 2048, half = 1024, taps = 1024, hop = 256, pos = 0, chans = 2; juce::int64 sinceReset = 0;
-    bool ready = false, useSide = false, leaving = false; Settings s; float dryGain = 0, wetGain = 1, gate = 0;
+    double rate = 48000;
+    int N = 2048, half = 1024, taps = 1024, hop = 256, pos = 0, chans = 2;
+    juce::int64 sinceReset = 0;
+    bool ready = false, useSide = false, leaving = false;
+    Settings s;
+    float dryGain = 0, wetGain = 1, gate = 0;
     std::unique_ptr<juce::dsp::FFT> fft;
-    Channels main, side, ola, firOld, firNew, spec;     // main and side hold the last N samples twice over, so any stretch can be read in one piece
-    std::vector<float> work, gainDb, wetA, wetB, sineWindow, liveWindow, binAt; std::vector<double> cum;
-    std::array<std::array<float, gridSize>, 2> cut {}, weight {}, rise {}, level {};
+    Channels main, side, ola, firOld, firNew,
+        spec; // main and side hold the last N samples twice over, so any stretch can be read in one piece
+    std::vector<float> work, gainDb, wetA, wetB, sineWindow, liveWindow, binAt;
+    std::vector<double> cum;
+    std::array<std::array<float, gridSize>, 2> cut{}, weight{}, rise{}, level{};
 
-    void chunk (float* const* io, const float* const* sc, int at, int n, float dryTo, float wetTo, float glide)
-    {
+    void chunk(float *const *io, const float *const *sc, int at, int n, float dryTo, float wetTo, float glide) {
         const bool ms = s.midSide && chans == 2;
-        float in[2], out[2]; std::array<float*, 2> wet { wetA.data(), wetB.data() };
+        float in[2], out[2];
+        std::array<float *, 2> wet{wetA.data(), wetB.data()};
         std::array<std::array<float, 1024>, 2> dry;
-        for (int i = 0; i < n; ++i)
-        {
-            for (int c = 0; c < chans; ++c) in[c] = std::isfinite (io[c][at + i]) ? io[c][at + i] : 0.f;
-            if (ms) { const float m = 0.5f * (in[0] + in[1]); in[1] = 0.5f * (in[0] - in[1]); in[0] = m; }
+        for (int i = 0; i < n; ++i) {
             for (int c = 0; c < chans; ++c)
-            {
-                auto& r = main[(size_t) c]; const auto p = (size_t) (pos + i);
-                dry[(size_t) c][(size_t) i] = s.live ? in[c] : r[p];
-                r[p] = r[p + (size_t) N] = in[c];
+                in[c] = std::isfinite(io[c][at + i]) ? io[c][at + i] : 0.f;
+            if (ms) {
+                const float m = 0.5f * (in[0] + in[1]);
+                in[1] = 0.5f * (in[0] - in[1]);
+                in[0] = m;
             }
-            for (int c = 0; c < chans; ++c) in[c] = useSide && std::isfinite (sc[c][at + i]) ? sc[c][at + i] : 0.f;
-            if (ms) { const float m = 0.5f * (in[0] + in[1]); in[1] = 0.5f * (in[0] - in[1]); in[0] = m; }
-            for (int c = 0; c < chans; ++c) { auto& r = side[(size_t) c]; const auto p = (size_t) (pos + i); r[p] = r[p + (size_t) N] = in[c]; }
-        }
-        for (int c = 0; c < chans; ++c)
-        {
-            if (s.live)
-            {   // Zero-latency filtering, gliding from the last filter to the new one over a hop.
-                const float* x = main[(size_t) c].data() + N + pos - (taps - 1); float* w = wet[(size_t) c]; float* fresh = work.data();
-                vDSP_conv (x, 1, firOld[(size_t) c].data() + taps - 1, -1, w, 1, (vDSP_Length) n, (vDSP_Length) taps);
-                vDSP_conv (x, 1, firNew[(size_t) c].data() + taps - 1, -1, fresh, 1, (vDSP_Length) n, (vDSP_Length) taps);
-                for (int i = 0; i < n; ++i) w[i] += (fresh[i] - w[i]) * (float) (pos % hop + i + 1) / (float) hop;
+            for (int c = 0; c < chans; ++c) {
+                auto &r = main[(size_t)c];
+                const auto p = (size_t)(pos + i);
+                dry[(size_t)c][(size_t)i] = s.live ? in[c] : r[p];
+                r[p] = r[p + (size_t)N] = in[c];
             }
-            else for (int i = 0; i < n; ++i) { float& o = ola[(size_t) c][(size_t) (pos + i)]; wet[(size_t) c][i] = o; o = 0; }
+            for (int c = 0; c < chans; ++c)
+                in[c] = useSide && std::isfinite(sc[c][at + i]) ? sc[c][at + i] : 0.f;
+            if (ms) {
+                const float m = 0.5f * (in[0] + in[1]);
+                in[1] = 0.5f * (in[0] - in[1]);
+                in[0] = m;
+            }
+            for (int c = 0; c < chans; ++c) {
+                auto &r = side[(size_t)c];
+                const auto p = (size_t)(pos + i);
+                r[p] = r[p + (size_t)N] = in[c];
+            }
         }
-        const auto quiet = (juce::int64) (s.live ? 0 : N); const float fadeStep = (float) (1 / (0.005 * rate));
-        for (int i = 0; i < n; ++i, ++sinceReset)
-        {
-            dryGain += (dryTo - dryGain) * glide; wetGain += (wetTo - wetGain) * glide;
-            gate = std::clamp (gate + (leaving || sinceReset < quiet ? -fadeStep : fadeStep), 0.f, 1.f);   // no click around switching modes
-            for (int c = 0; c < chans; ++c) out[c] = gate * (dryGain * dry[(size_t) c][(size_t) i] + wetGain * wet[(size_t) c][i]);
-            if (ms) { const float l = out[0] + out[1]; out[1] = out[0] - out[1]; out[0] = l; }
-            for (int c = 0; c < chans; ++c) io[c][at + i] = out[c];
+        for (int c = 0; c < chans; ++c) {
+            if (s.live) { // Zero-latency filtering, gliding from the last filter to the new one over a hop.
+                const float *x = main[(size_t)c].data() + N + pos - (taps - 1);
+                float *w = wet[(size_t)c];
+                float *fresh = work.data();
+                vDSP_conv(x, 1, firOld[(size_t)c].data() + taps - 1, -1, w, 1, (vDSP_Length)n, (vDSP_Length)taps);
+                vDSP_conv(x, 1, firNew[(size_t)c].data() + taps - 1, -1, fresh, 1, (vDSP_Length)n, (vDSP_Length)taps);
+                for (int i = 0; i < n; ++i)
+                    w[i] += (fresh[i] - w[i]) * (float)(pos % hop + i + 1) / (float)hop;
+            } else
+                for (int i = 0; i < n; ++i) {
+                    float &o = ola[(size_t)c][(size_t)(pos + i)];
+                    wet[(size_t)c][i] = o;
+                    o = 0;
+                }
+        }
+        const auto quiet = (juce::int64)(s.live ? 0 : N);
+        const float fadeStep = (float)(1 / (0.005 * rate));
+        for (int i = 0; i < n; ++i, ++sinceReset) {
+            dryGain += (dryTo - dryGain) * glide;
+            wetGain += (wetTo - wetGain) * glide;
+            gate = std::clamp(gate + (leaving || sinceReset < quiet ? -fadeStep : fadeStep), 0.f,
+                              1.f); // no click around switching modes
+            for (int c = 0; c < chans; ++c)
+                out[c] = gate * (dryGain * dry[(size_t)c][(size_t)i] + wetGain * wet[(size_t)c][i]);
+            if (ms) {
+                const float l = out[0] + out[1];
+                out[1] = out[0] - out[1];
+                out[0] = l;
+            }
+            for (int c = 0; c < chans; ++c)
+                io[c][at + i] = out[c];
         }
     }
 
-    void transform (const std::vector<float>& ring, std::vector<float>& to)
-    {
-        const auto& w = s.live ? liveWindow : sineWindow;
-        juce::FloatVectorOperations::multiply (to.data(), ring.data() + pos, w.data(), N);   // pos is the oldest sample
-        std::fill (to.begin() + N, to.end(), 0.f);
-        fft->performRealOnlyForwardTransform (to.data(), true);
+    void transform(const std::vector<float> &ring, std::vector<float> &to) {
+        const auto &w = s.live ? liveWindow : sineWindow;
+        juce::FloatVectorOperations::multiply(to.data(), ring.data() + pos, w.data(), N); // pos is the oldest sample
+        std::fill(to.begin() + N, to.end(), 0.f);
+        fft->performRealOnlyForwardTransform(to.data(), true);
     }
 
     // Width of the slices being compared, in octaves.
-    float widthAt (int g) const
-    {
-        const float oct = (float) g / perOctave - 5.64f;   // from 1 kHz
-        const float d = std::clamp (s.detail + s.detailTilt * oct * 0.15f, 0.f, 1.f);
-        return 0.6f * std::exp2 (-d * 3.4f);               // 0.6 down to 1/18 octave
+    float widthAt(int g) const {
+        const float oct = (float)g / perOctave - 5.64f; // from 1 kHz
+        const float d = std::clamp(s.detail + s.detailTilt * oct * 0.15f, 0.f, 1.f);
+        return 0.6f * std::exp2(-d * 3.4f); // 0.6 down to 1/18 octave
     }
 
     // How far each point rises above its surroundings, and its level, both in dB.
-    void detect (const std::vector<float>& x, int c)
-    {
-        const float binHz = (float) (rate / N);
-        const auto& w = s.live ? liveWindow : sineWindow; double energy = 0; for (float v : w) energy += (double) v * v;
-        const double norm = 2.0 / (N * energy) * 2;        // a full-scale sine sums to 0 dB
+    void detect(const std::vector<float> &x, int c) {
+        const float binHz = (float)(rate / N);
+        const auto &w = s.live ? liveWindow : sineWindow;
+        double energy = 0;
+        for (float v : w)
+            energy += (double)v * v;
+        const double norm = 2.0 / (N * energy) * 2; // a full-scale sine sums to 0 dB
         cum[0] = 0;
-        for (int k = 0; k <= half; ++k)
-        {   // Tilted up 1.5 dB per octave, so typical music reads flat.
-            const double re = x[(size_t) (2 * k)], im = x[(size_t) (2 * k + 1)];
-            cum[(size_t) k + 1] = cum[(size_t) k] + (re * re + im * im) * norm * std::sqrt (k * binHz / 1000);
+        for (int k = 0; k <= half; ++k) { // Tilted up 1.5 dB per octave, so typical music reads flat.
+            const double re = x[(size_t)(2 * k)], im = x[(size_t)(2 * k + 1)];
+            cum[(size_t)k + 1] = cum[(size_t)k] + (re * re + im * im) * norm * std::sqrt(k * binHz / 1000);
         }
-        auto upTo = [&] (float hz) { const float b = std::clamp (hz / binHz + 0.5f, 0.f, (float) half + 0.999f); const auto i = (size_t) b; return cum[i] + (cum[i + 1] - cum[i]) * (b - (float) i); };
-        std::array<double, gridSize> band; std::array<double, gridSize + 1> sum;
-        for (int g = 0; g < gridSize; ++g)
-        {
-            const float hz = gridHz (g), wide = widthAt (g), r = std::exp2 (wide / 2);
-            float lo = hz / r, hi = hz * r; double scale = 1;
-            if (hi - lo < 2.5f * binHz) { scale = (hi - lo) / (2.5 * binHz); lo = hz - 1.25f * binHz; hi = hz + 1.25f * binHz; }   // no finer than the FFT can see
-            band[(size_t) g] = std::max (0.0, upTo (hi) - upTo (lo)) * scale + 1e-12;
+        auto upTo = [&](float hz) {
+            const float b = std::clamp(hz / binHz + 0.5f, 0.f, (float)half + 0.999f);
+            const auto i = (size_t)b;
+            return cum[i] + (cum[i + 1] - cum[i]) * (b - (float)i);
+        };
+        std::array<double, gridSize> band;
+        std::array<double, gridSize + 1> sum;
+        for (int g = 0; g < gridSize; ++g) {
+            const float hz = gridHz(g), wide = widthAt(g), r = std::exp2(wide / 2);
+            float lo = hz / r, hi = hz * r;
+            double scale = 1;
+            if (hi - lo < 2.5f * binHz) {
+                scale = (hi - lo) / (2.5 * binHz);
+                lo = hz - 1.25f * binHz;
+                hi = hz + 1.25f * binHz;
+            } // no finer than the FFT can see
+            band[(size_t)g] = std::max(0.0, upTo(hi) - upTo(lo)) * scale + 1e-12;
         }
         // Surroundings: two passes of a two-octave average, made per octave so widths compare fairly.
-        std::array<double, gridSize> around; for (int g = 0; g < gridSize; ++g) around[(size_t) g] = band[(size_t) g] / widthAt (g);
-        for (int pass = 0; pass < 2; ++pass)
-        {
-            sum[0] = 0; for (int g = 0; g < gridSize; ++g) sum[(size_t) g + 1] = sum[(size_t) g] + around[(size_t) g];
-            for (int g = 0; g < gridSize; ++g) { const int a = std::max (0, g - perOctave), b = std::min (gridSize, g + perOctave + 1); around[(size_t) g] = (sum[(size_t) b] - sum[(size_t) a]) / (b - a); }
-        }
+        std::array<double, gridSize> around;
         for (int g = 0; g < gridSize; ++g)
-        {
-            const float wide = widthAt (g), most = 10 * std::log10 (2 / wide);   // the most a single tone can stand out at this width
-            level[(size_t) c][(size_t) g] = (float) (10 * std::log10 (band[(size_t) g]));
-            rise[(size_t) c][(size_t) g] = (float) (10 * std::log10 (band[(size_t) g] / (around[(size_t) g] * wide))) * std::pow (12 / most, 0.7f);
+            around[(size_t)g] = band[(size_t)g] / widthAt(g);
+        for (int pass = 0; pass < 2; ++pass) {
+            sum[0] = 0;
+            for (int g = 0; g < gridSize; ++g)
+                sum[(size_t)g + 1] = sum[(size_t)g] + around[(size_t)g];
+            for (int g = 0; g < gridSize; ++g) {
+                const int a = std::max(0, g - perOctave), b = std::min(gridSize, g + perOctave + 1);
+                around[(size_t)g] = (sum[(size_t)b] - sum[(size_t)a]) / (b - a);
+            }
+        }
+        for (int g = 0; g < gridSize; ++g) {
+            const float wide = widthAt(g),
+                        most = 10 * std::log10(2 / wide); // the most a single tone can stand out at this width
+            level[(size_t)c][(size_t)g] = (float)(10 * std::log10(band[(size_t)g]));
+            rise[(size_t)c][(size_t)g] =
+                (float)(10 * std::log10(band[(size_t)g] / (around[(size_t)g] * wide))) * std::pow(12 / most, 0.7f);
         }
     }
 
-    void frame()
-    {
-        for (int c = 0; c < chans; ++c)
-        {
-            if (useSide) { transform (side[(size_t) c], spec[(size_t) c]); detect (spec[(size_t) c], c); }
-            if (! useSide || ! s.live) transform (main[(size_t) c], spec[(size_t) c]);
-            if (! useSide) detect (spec[(size_t) c], c);
+    void frame() {
+        for (int c = 0; c < chans; ++c) {
+            if (useSide) {
+                transform(side[(size_t)c], spec[(size_t)c]);
+                detect(spec[(size_t)c], c);
+            }
+            if (!useSide || !s.live)
+                transform(main[(size_t)c], spec[(size_t)c]);
+            if (!useSide)
+                detect(spec[(size_t)c], c);
         }
         decide();
-        for (int c = 0; c < chans; ++c)
-        {
-            const auto& r = cut[(size_t) c];
-            for (int k = 0; k <= half; ++k) { const float b = binAt[(size_t) k]; const auto i = (size_t) b; gainDb[(size_t) k] = -(r[i] + (r[i + 1] - r[i]) * (b - (float) i)); }
-            if (s.live) design (c); else resynth (c);
+        for (int c = 0; c < chans; ++c) {
+            const auto &r = cut[(size_t)c];
+            for (int k = 0; k <= half; ++k) {
+                const float b = binAt[(size_t)k];
+                const auto i = (size_t)b;
+                gainDb[(size_t)k] = -(r[i] + (r[i + 1] - r[i]) * (b - (float)i));
+            }
+            if (s.live)
+                design(c);
+            else
+                resynth(c);
         }
     }
 
-    void decide()
-    {
-        const float dt = (float) (hop / rate);
-        for (int g = 0; g < gridSize; ++g)
-        {
-            const auto i = (size_t) g; float drive[2] = {}, top = -1000;
-            for (int c = 0; c < chans; ++c)
-            {   // Soft only looks at how far a point sticks out. Hard also follows level, like a compressor.
-                const float d = s.hard ? 0.8f * rise[(size_t) c][i] + 0.6f * std::clamp (level[(size_t) c][i] + 30, -60.f, 24.f) : rise[(size_t) c][i];
-                drive[c] = d - 24 * std::clamp ((-75 - level[(size_t) c][i]) / 15, 0.f, 1.f);   // leave near-silence alone
-                top = std::max (top, drive[c]);
+    void decide() {
+        const float dt = (float)(hop / rate);
+        for (int g = 0; g < gridSize; ++g) {
+            const auto i = (size_t)g;
+            float drive[2] = {}, top = -1000;
+            for (int c = 0; c < chans;
+                 ++c) { // Soft only looks at how far a point sticks out. Hard also follows level, like a compressor.
+                const float d =
+                    s.hard ? 0.8f * rise[(size_t)c][i] + 0.6f * std::clamp(level[(size_t)c][i] + 30, -60.f, 24.f)
+                           : rise[(size_t)c][i];
+                drive[c] = d - 24 * std::clamp((-75 - level[(size_t)c][i]) / 15, 0.f, 1.f); // leave near-silence alone
+                top = std::max(top, drive[c]);
             }
-            const float slow = std::exp2 (-s.speedTilt * ((float) g / perOctave - 5.64f) * 0.6f);
-            const float up = 1 - std::exp (-dt / std::max (1e-4f, s.attack * slow)), down = 1 - std::exp (-dt / std::max (1e-4f, s.release * slow));
+            const float slow = std::exp2(-s.speedTilt * ((float)g / perOctave - 5.64f) * 0.6f);
+            const float up = 1 - std::exp(-dt / std::max(1e-4f, s.attack * slow)),
+                        down = 1 - std::exp(-dt / std::max(1e-4f, s.release * slow));
             float shown = 0;
-            for (int c = 0; c < chans; ++c)
-            {
-                const float d = drive[c] + (top - drive[c]) * s.link, u = std::min (3.f, s.depth * weight[(size_t) c][i]);
-                const float over = d - std::max (0.f, 6 - 4 * u), knee = over <= -3 ? 0 : over >= 3 ? over : (over + 3) * (over + 3) / 12;
-                const float want = s.maxCut * std::tanh (2 * u * knee / s.maxCut);
-                float& now = cut[(size_t) c][i]; now += (want - now) * (want > now ? up : down); if (now < 1e-4f) now = 0;
-                shown = std::max (shown, now);
+            for (int c = 0; c < chans; ++c) {
+                const float d = drive[c] + (top - drive[c]) * s.link, u = std::min(3.f, s.depth * weight[(size_t)c][i]);
+                const float over = d - std::max(0.f, 6 - 4 * u), knee = over <= -3  ? 0
+                                                                        : over >= 3 ? over
+                                                                                    : (over + 3) * (over + 3) / 12;
+                const float want = s.maxCut * std::tanh(2 * u * knee / s.maxCut);
+                float &now = cut[(size_t)c][i];
+                now += (want - now) * (want > now ? up : down);
+                if (now < 1e-4f)
+                    now = 0;
+                shown = std::max(shown, now);
             }
-            view.cut[i].store (shown, std::memory_order_relaxed);
-            view.level[i].store (std::max (level[0][i], chans > 1 ? level[1][i] : -120.f), std::memory_order_relaxed);
+            view.cut[i].store(shown, std::memory_order_relaxed);
+            view.level[i].store(std::max(level[0][i], chans > 1 ? level[1][i] : -120.f), std::memory_order_relaxed);
         }
     }
 
     // Normal mode: scale the bins, transform back, overlap and add.
-    void resynth (int c)
-    {
-        auto& x = spec[(size_t) c];
-        for (int k = 0; k <= half; ++k) { const float g = std::exp (gainDb[(size_t) k] * 0.1151293f); x[(size_t) (2 * k)] *= g; x[(size_t) (2 * k + 1)] *= g; }
-        fft->performRealOnlyInverseTransform (x.data());
-        auto& o = ola[(size_t) c];
-        for (int i = 0; i < N; ++i) o[(size_t) ((pos + i) & (N - 1))] += x[(size_t) i] * sineWindow[(size_t) i] * 0.25f;   // eight overlapping Hanns sum to 4
+    void resynth(int c) {
+        auto &x = spec[(size_t)c];
+        for (int k = 0; k <= half; ++k) {
+            const float g = std::exp(gainDb[(size_t)k] * 0.1151293f);
+            x[(size_t)(2 * k)] *= g;
+            x[(size_t)(2 * k + 1)] *= g;
+        }
+        fft->performRealOnlyInverseTransform(x.data());
+        auto &o = ola[(size_t)c];
+        for (int i = 0; i < N; ++i)
+            o[(size_t)((pos + i) & (N - 1))] +=
+                x[(size_t)i] * sineWindow[(size_t)i] * 0.25f; // eight overlapping Hanns sum to 4
     }
 
     // Live mode: the same curve as a minimum-phase filter, through the folded cepstrum.
-    void design (int c)
-    {
-        auto& h = firNew[(size_t) c]; std::swap (h, firOld[(size_t) c]);
-        for (int k = 0; k <= half; ++k) { work[(size_t) (2 * k)] = gainDb[(size_t) k] * 0.1151293f; work[(size_t) (2 * k + 1)] = 0; }
-        fft->performRealOnlyInverseTransform (work.data());
-        for (int i = 1; i < half; ++i) work[(size_t) i] *= 2;
-        std::fill (work.begin() + half + 1, work.end(), 0.f);
-        fft->performRealOnlyForwardTransform (work.data(), true);
-        for (int k = 0; k <= half; ++k) { const auto z = std::polar (std::exp (work[(size_t) (2 * k)]), work[(size_t) (2 * k + 1)]); work[(size_t) (2 * k)] = z.real(); work[(size_t) (2 * k + 1)] = z.imag(); }
-        fft->performRealOnlyInverseTransform (work.data());
+    void design(int c) {
+        auto &h = firNew[(size_t)c];
+        std::swap(h, firOld[(size_t)c]);
+        for (int k = 0; k <= half; ++k) {
+            work[(size_t)(2 * k)] = gainDb[(size_t)k] * 0.1151293f;
+            work[(size_t)(2 * k + 1)] = 0;
+        }
+        fft->performRealOnlyInverseTransform(work.data());
+        for (int i = 1; i < half; ++i)
+            work[(size_t)i] *= 2;
+        std::fill(work.begin() + half + 1, work.end(), 0.f);
+        fft->performRealOnlyForwardTransform(work.data(), true);
+        for (int k = 0; k <= half; ++k) {
+            const auto z = std::polar(std::exp(work[(size_t)(2 * k)]), work[(size_t)(2 * k + 1)]);
+            work[(size_t)(2 * k)] = z.real();
+            work[(size_t)(2 * k + 1)] = z.imag();
+        }
+        fft->performRealOnlyInverseTransform(work.data());
         const int fade = taps / 4;
-        for (int i = 0; i < taps; ++i) h[(size_t) i] = work[(size_t) i] * (i < taps - fade ? 1.f : (float) (taps - i) / (float) fade);
+        for (int i = 0; i < taps; ++i)
+            h[(size_t)i] = work[(size_t)i] * (i < taps - fade ? 1.f : (float)(taps - i) / (float)fade);
     }
 };
-}
+} // namespace balm

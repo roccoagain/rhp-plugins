@@ -1,139 +1,388 @@
-#include "PluginProcessor.h"
-#include "PluginEditor.h"
 #include "Kit.h"
 #include "KitHooks.h"
+#include "PluginEditor.h"
+#include "PluginProcessor.h"
 using namespace kit;
 
 constexpr double fs = 48000;
 using Rig = Host<BalmProcessor>;
-static juce::String n1 (double v) { return juce::String (v, 1); }
-static void flat (Rig& r) { for (int i = 0; i < 8; ++i) r.set (BalmProcessor::bandId (i, "on"), 0); }
-static Buf mixOf (const Buf& a, const Buf& b) { Buf o (a); for (int c = 0; c < 2; ++c) o.addFrom (c, 0, b, c, 0, o.getNumSamples()); return o; }
+static juce::String n1(double v) { return juce::String(v, 1); }
+static void flat(Rig &r) {
+    for (int i = 0; i < 8; ++i)
+        r.set(BalmProcessor::bandId(i, "on"), 0);
+}
+static Buf mixOf(const Buf &a, const Buf &b) {
+    Buf o(a);
+    for (int c = 0; c < 2; ++c)
+        o.addFrom(c, 0, b, c, 0, o.getNumSamples());
+    return o;
+}
 // Pink-ish noise with a ringing tone on top: the job Balm exists for.
-static Buf pink (double sec, float amp, double rate = fs, int seed = 1)
-{ auto b = noise (sec, amp, rate, seed); for (int c = 0; c < 2; ++c) { double p[3] {}; for (int i = 0; i < b.getNumSamples(); ++i) { const double w = b.getSample (c, i); p[0] = 0.99765 * p[0] + w * 0.099; p[1] = 0.963 * p[1] + w * 0.2965; p[2] = 0.57 * p[2] + w * 1.0527; b.setSample (c, i, (float) ((p[0] + p[1] + p[2] + w * 0.1848) * 0.3)); } } return b; }
+static Buf pink(double sec, float amp, double rate = fs, int seed = 1) {
+    auto b = noise(sec, amp, rate, seed);
+    for (int c = 0; c < 2; ++c) {
+        double p[3]{};
+        for (int i = 0; i < b.getNumSamples(); ++i) {
+            const double w = b.getSample(c, i);
+            p[0] = 0.99765 * p[0] + w * 0.099;
+            p[1] = 0.963 * p[1] + w * 0.2965;
+            p[2] = 0.57 * p[2] + w * 1.0527;
+            b.setSample(c, i, (float)((p[0] + p[1] + p[2] + w * 0.1848) * 0.3));
+        }
+    }
+    return b;
+}
 // Change in level of a band, out vs in, skipping the start.
-static double change (const Buf& in, const Buf& out, double lo, double hi, double rate = fs)
-{ auto tail = [rate] (const Buf& b) { const int a = (int) rate; Buf t (2, b.getNumSamples() - a); for (int c = 0; c < 2; ++c) t.copyFrom (c, 0, b, c, a, t.getNumSamples()); return spectrum (t); }; return bandDb (tail (out), rate, lo, hi) - bandDb (tail (in), rate, lo, hi); }
-static bool finite (const Buf& b) { for (int c = 0; c < b.getNumChannels(); ++c) for (int i = 0; i < b.getNumSamples(); ++i) if (! std::isfinite (b.getSample (c, i))) return false; return true; }
-
-static void engineChecks()
-{
-    kit::section ("Engine");
-    const auto in = music (fs, 4, 0.5f);
-    for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 }) for (int live : { 0, 1 })
-    {
-        Rig r (rate); r.set ("live", (float) live); r.set ("depth", 0); const auto x = music (rate, 2, 0.5f); const auto y = r.process (x, 0); const int lat = r.p.getLatencySamples();
-        const double e = errDb (x, y, lat, (int) (rate * 0.1)); check (e < -100, juce::String (rate / 1000, 1) + "k " + (live ? "no latency" : "normal") + ": Depth 0 returns the input, " + juce::String (lat) + " samples late (" + n1 (e) + " dB)");
-    }
-    for (int live : { 0, 1 })
-    {
-        const juce::String m = live ? "No latency: " : "Normal: ";
-        auto go = [&] (std::initializer_list<std::pair<const char*, float>> v, const Buf& x, int block = 512) { Rig r (fs); r.set ("live", (float) live); r.set ("depth", 80); for (auto [id, a] : v) r.set (id, a); return r.process (x, block); };
-        const auto a = go ({}, in), b = go ({}, in, 0), c = go ({}, in, 1); check (difference (a, b) < 1e-5 && difference (a, c) < 1e-5, m + "block size does not matter");
-        const int lat = live ? 0 : 2048; const auto d = go ({ { "delta", 1 } }, in); Buf sum (a); for (int ch = 0; ch < 2; ++ch) sum.addFrom (ch, 0, d, ch, 0, d.getNumSamples());
-        check (errDb (in, sum, lat, 9600) < -90, m + "output plus Hear cuts is the input"); check (rmsDb (d, 9600) > -70, m + "Hear cuts is not silent");
-        check (errDb (in, go ({ { "bypass", 1 } }, in), lat, 9600) < -100, m + "bypass is the input, in time");
-        check (errDb (in, go ({ { "mix", 0 } }, in), lat, 9600) < -100, m + "Mix 0 is the input");
-        const auto msOut = go ({ { "ms", 1 }, { "depth", 0 } }, in); check (errDb (in, msOut, lat, 9600) < -100, m + "Mid/Side with no cuts is the input");
-        auto bad = in; bad.setSample (0, 20000, std::numeric_limits<float>::quiet_NaN()); bad.setSample (1, 21000, std::numeric_limits<float>::infinity()); check (finite (go ({}, bad)), m + "recovers from bad samples");
-        check (go ({ { "depth", 100 }, { "mode", 1 } }, silence (1)).getMagnitude (0, 48000) < 1e-9, m + "silence stays silent");
-    }
-    Rig r (fs); auto x = tone (300, 3, 0.4f); r.run (x, 0, 48000, 512); r.set ("live", 1); r.run (x, 48000, 48000, 512); r.set ("ms", 1); r.run (x, 96000, 48000, 512);
-    check (biggestStep (x, 9600) < 0.06, "switching No latency and Mid/Side does not click (" + juce::String (biggestStep (x, 9600), 3) + ")");
-    Rig q (fs); flat (q); auto z = tone (300, 2, 0.4f); for (int i = 0; i < 96000; i += 480) { q.set ("depth", (float) ((i / 480) % 100)); q.set ("mix", (float) ((i / 240) % 100)); q.run (z, i, 480, 480); } check (biggestStep (z, 9600) < 0.03, "moving Depth and Mix does not click (" + juce::String (biggestStep (z, 9600), 3) + ")");
+static double change(const Buf &in, const Buf &out, double lo, double hi, double rate = fs) {
+    auto tail = [rate](const Buf &b) {
+        const int a = (int)rate;
+        Buf t(2, b.getNumSamples() - a);
+        for (int c = 0; c < 2; ++c)
+            t.copyFrom(c, 0, b, c, a, t.getNumSamples());
+        return spectrum(t);
+    };
+    return bandDb(tail(out), rate, lo, hi) - bandDb(tail(in), rate, lo, hi);
+}
+static bool finite(const Buf &b) {
+    for (int c = 0; c < b.getNumChannels(); ++c)
+        for (int i = 0; i < b.getNumSamples(); ++i)
+            if (!std::isfinite(b.getSample(c, i)))
+                return false;
+    return true;
 }
 
-static void sound()
-{
-    kit::section ("Sound");
-    const auto bed = pink (5, 0.08f), ring = tone (3000, 5, 0.12f), in = mixOf (bed, ring);
-    for (int live : { 0, 1 })
-    {
+static void engineChecks() {
+    kit::section("Engine");
+    const auto in = music(fs, 4, 0.5f);
+    for (double rate : {44100.0, 48000.0, 96000.0, 192000.0})
+        for (int live : {0, 1}) {
+            Rig r(rate);
+            r.set("live", (float)live);
+            r.set("depth", 0);
+            const auto x = music(rate, 2, 0.5f);
+            const auto y = r.process(x, 0);
+            const int lat = r.p.getLatencySamples();
+            const double e = errDb(x, y, lat, (int)(rate * 0.1));
+            check(e < -100, juce::String(rate / 1000, 1) + "k " + (live ? "no latency" : "normal") +
+                                ": Depth 0 returns the input, " + juce::String(lat) + " samples late (" + n1(e) +
+                                " dB)");
+        }
+    for (int live : {0, 1}) {
         const juce::String m = live ? "No latency: " : "Normal: ";
-        auto go = [&] (std::initializer_list<std::pair<const char*, float>> v, const Buf& x) { Rig r (fs); r.set ("live", (float) live); flat (r); for (auto [id, a] : v) r.set (id, a); return r.process (x); };
-        auto cutAt = [&] (std::initializer_list<std::pair<const char*, float>> v, float gain = 1) { auto x = in; x.applyGain (gain); return change (x, go (v, x), 2950, 3050); };
-        const auto out = go ({}, in); const double at = change (in, out, 2950, 3050), lo = change (in, out, 300, 1200), hi = change (in, out, 7000, 14000);
-        check (at < -5, m + "a ringing tone is cut " + n1 (at) + " dB"); check (lo > -1.2 && hi > -1.2, m + "the rest is left alone (" + n1 (lo) + ", " + n1 (hi) + " dB)");
-        const double plain = change (bed, go ({}, bed), 100, 15000); check (plain > -1, m + "smooth noise is left alone (" + n1 (plain) + " dB)");
-        double last = 1; bool falls = true; juce::String list; for (float d : { 0.f, 25.f, 50.f, 75.f, 100.f }) { const double c = cutAt ({ { "depth", d } }); falls &= c < last; last = c; list << n1 (c) << " "; } check (falls, m + "more Depth cuts more: " + list);
-        const double s1 = cutAt ({}), s2 = cutAt ({}, 0.1f), h1 = cutAt ({ { "mode", 1 } }), h2 = cutAt ({ { "mode", 1 } }, 0.1f);
-        check (std::abs (s1 - s2) < 0.7, m + "Soft does not care about level (" + n1 (s1) + ", 20 dB quieter " + n1 (s2) + ")"); check (h2 - h1 > 4, m + "Hard does (" + n1 (h1) + ", 20 dB quieter " + n1 (h2) + ")");
-        const double c6 = cutAt ({ { "depth", 100 }, { "maxcut", 6 } }); check (c6 > -6.1 && c6 < -4.5, m + "Max cut 6 dB holds (" + n1 (c6) + ")");
-        const double up = cutAt ({ { "b2on", 1 }, { "b2db", 6 } }), dn = cutAt ({ { "b2on", 1 }, { "b2db", -24 } }), away = cutAt ({ { "b1on", 1 }, { "b1hz", 9000 } });
-        check (up < at - 1 && dn > -1 && away > -0.5, m + "a band up cuts more (" + n1 (up) + "), down less (" + n1 (dn) + "), Low cut above it none (" + n1 (away) + ")");
+        auto go = [&](std::initializer_list<std::pair<const char *, float>> v, const Buf &x, int block = 512) {
+            Rig r(fs);
+            r.set("live", (float)live);
+            r.set("depth", 80);
+            for (auto [id, a] : v)
+                r.set(id, a);
+            return r.process(x, block);
+        };
+        const auto a = go({}, in), b = go({}, in, 0), c = go({}, in, 1);
+        check(difference(a, b) < 1e-5 && difference(a, c) < 1e-5, m + "block size does not matter");
+        const int lat = live ? 0 : 2048;
+        const auto d = go({{"delta", 1}}, in);
+        Buf sum(a);
+        for (int ch = 0; ch < 2; ++ch)
+            sum.addFrom(ch, 0, d, ch, 0, d.getNumSamples());
+        check(errDb(in, sum, lat, 9600) < -90, m + "output plus Hear cuts is the input");
+        check(rmsDb(d, 9600) > -70, m + "Hear cuts is not silent");
+        check(errDb(in, go({{"bypass", 1}}, in), lat, 9600) < -100, m + "bypass is the input, in time");
+        check(errDb(in, go({{"mix", 0}}, in), lat, 9600) < -100, m + "Mix 0 is the input");
+        const auto msOut = go({{"ms", 1}, {"depth", 0}}, in);
+        check(errDb(in, msOut, lat, 9600) < -100, m + "Mid/Side with no cuts is the input");
+        auto bad = in;
+        bad.setSample(0, 20000, std::numeric_limits<float>::quiet_NaN());
+        bad.setSample(1, 21000, std::numeric_limits<float>::infinity());
+        check(finite(go({}, bad)), m + "recovers from bad samples");
+        check(go({{"depth", 100}, {"mode", 1}}, silence(1)).getMagnitude(0, 48000) < 1e-9, m + "silence stays silent");
+    }
+    Rig r(fs);
+    auto x = tone(300, 3, 0.4f);
+    r.run(x, 0, 48000, 512);
+    r.set("live", 1);
+    r.run(x, 48000, 48000, 512);
+    r.set("ms", 1);
+    r.run(x, 96000, 48000, 512);
+    check(biggestStep(x, 9600) < 0.06,
+          "switching No latency and Mid/Side does not click (" + juce::String(biggestStep(x, 9600), 3) + ")");
+    Rig q(fs);
+    flat(q);
+    auto z = tone(300, 2, 0.4f);
+    for (int i = 0; i < 96000; i += 480) {
+        q.set("depth", (float)((i / 480) % 100));
+        q.set("mix", (float)((i / 240) % 100));
+        q.run(z, i, 480, 480);
+    }
+    check(biggestStep(z, 9600) < 0.03,
+          "moving Depth and Mix does not click (" + juce::String(biggestStep(z, 9600), 3) + ")");
+}
+
+static void sound() {
+    kit::section("Sound");
+    const auto bed = pink(5, 0.08f), ring = tone(3000, 5, 0.12f), in = mixOf(bed, ring);
+    for (int live : {0, 1}) {
+        const juce::String m = live ? "No latency: " : "Normal: ";
+        auto go = [&](std::initializer_list<std::pair<const char *, float>> v, const Buf &x) {
+            Rig r(fs);
+            r.set("live", (float)live);
+            flat(r);
+            for (auto [id, a] : v)
+                r.set(id, a);
+            return r.process(x);
+        };
+        auto cutAt = [&](std::initializer_list<std::pair<const char *, float>> v, float gain = 1) {
+            auto x = in;
+            x.applyGain(gain);
+            return change(x, go(v, x), 2950, 3050);
+        };
+        const auto out = go({}, in);
+        const double at = change(in, out, 2950, 3050), lo = change(in, out, 300, 1200),
+                     hi = change(in, out, 7000, 14000);
+        check(at < -5, m + "a ringing tone is cut " + n1(at) + " dB");
+        check(lo > -1.2 && hi > -1.2, m + "the rest is left alone (" + n1(lo) + ", " + n1(hi) + " dB)");
+        const double plain = change(bed, go({}, bed), 100, 15000);
+        check(plain > -1, m + "smooth noise is left alone (" + n1(plain) + " dB)");
+        double last = 1;
+        bool falls = true;
+        juce::String list;
+        for (float d : {0.f, 25.f, 50.f, 75.f, 100.f}) {
+            const double c = cutAt({{"depth", d}});
+            falls &= c < last;
+            last = c;
+            list << n1(c) << " ";
+        }
+        check(falls, m + "more Depth cuts more: " + list);
+        const double s1 = cutAt({}), s2 = cutAt({}, 0.1f), h1 = cutAt({{"mode", 1}}), h2 = cutAt({{"mode", 1}}, 0.1f);
+        check(std::abs(s1 - s2) < 0.7,
+              m + "Soft does not care about level (" + n1(s1) + ", 20 dB quieter " + n1(s2) + ")");
+        check(h2 - h1 > 4, m + "Hard does (" + n1(h1) + ", 20 dB quieter " + n1(h2) + ")");
+        const double c6 = cutAt({{"depth", 100}, {"maxcut", 6}});
+        check(c6 > -6.1 && c6 < -4.5, m + "Max cut 6 dB holds (" + n1(c6) + ")");
+        const double up = cutAt({{"b2on", 1}, {"b2db", 6}}), dn = cutAt({{"b2on", 1}, {"b2db", -24}}),
+                     away = cutAt({{"b1on", 1}, {"b1hz", 9000}});
+        check(up < at - 1 && dn > -1 && away > -0.5, m + "a band up cuts more (" + n1(up) + "), down less (" + n1(dn) +
+                                                         "), Low cut above it none (" + n1(away) + ")");
         // Detail: how much of the neighbourhood goes with the tone
-        const double wide = change (in, go ({ { "detail", 5 }, { "depth", 90 } }, in), 3300, 3500), narrow = change (in, go ({ { "detail", 95 }, { "depth", 90 } }, in), 3300, 3500); check (narrow > wide + 2, m + "high Detail spares the neighbours (" + n1 (narrow) + " vs " + n1 (wide) + ")");
+        const double wide = change(in, go({{"detail", 5}, {"depth", 90}}, in), 3300, 3500),
+                     narrow = change(in, go({{"detail", 95}, {"depth", 90}}, in), 3300, 3500);
+        check(narrow > wide + 2, m + "high Detail spares the neighbours (" + n1(narrow) + " vs " + n1(wide) + ")");
         // Sidechain: a tone only the key input has
-        Rig k (fs, 4096, false); layout (k.p, juce::AudioChannelSet::stereo(), juce::AudioChannelSet::stereo()); k.prepare(); flat (k); k.set ("live", (float) live); k.set ("external", 1); k.set ("depth", 80);
-        Buf four (4, bed.getNumSamples()); for (int c = 0; c < 4; ++c) four.copyFrom (c, 0, c < 2 ? bed : ring, c % 2, 0, bed.getNumSamples()); k.run (four); Buf main (2, bed.getNumSamples()); for (int c = 0; c < 2; ++c) main.copyFrom (c, 0, four, c, 0, main.getNumSamples());
-        const double ducked = change (bed, main, 2950, 3050), other = change (bed, main, 300, 1200); check (ducked < -6 && other > -1, m + "Sidechain cuts where the key is (" + n1 (ducked) + ", elsewhere " + n1 (other) + ")");
+        Rig k(fs, 4096, false);
+        layout(k.p, juce::AudioChannelSet::stereo(), juce::AudioChannelSet::stereo());
+        k.prepare();
+        flat(k);
+        k.set("live", (float)live);
+        k.set("external", 1);
+        k.set("depth", 80);
+        Buf four(4, bed.getNumSamples());
+        for (int c = 0; c < 4; ++c)
+            four.copyFrom(c, 0, c < 2 ? bed : ring, c % 2, 0, bed.getNumSamples());
+        k.run(four);
+        Buf main(2, bed.getNumSamples());
+        for (int c = 0; c < 2; ++c)
+            main.copyFrom(c, 0, four, c, 0, main.getNumSamples());
+        const double ducked = change(bed, main, 2950, 3050), other = change(bed, main, 300, 1200);
+        check(ducked < -6 && other > -1,
+              m + "Sidechain cuts where the key is (" + n1(ducked) + ", elsewhere " + n1(other) + ")");
         // Link: a tone only on the left
-        auto left = bed; left.addFrom (0, 0, ring, 0, 0, ring.getNumSamples()); auto rightCut = [&] (float l) { auto y = go ({ { "link", l }, { "depth", 80 } }, left); auto a = left; a.copyFrom (0, 0, a, 1, 0, a.getNumSamples()); y.copyFrom (0, 0, y, 1, 0, y.getNumSamples()); return change (a, y, 2950, 3050); };
-        const double linked = rightCut (100), apart = rightCut (0); check (linked < -5 && apart > -2, m + "Link 100 cuts both sides (" + n1 (linked) + "), 0 only the one (" + n1 (apart) + ")");
+        auto left = bed;
+        left.addFrom(0, 0, ring, 0, 0, ring.getNumSamples());
+        auto rightCut = [&](float l) {
+            auto y = go({{"link", l}, {"depth", 80}}, left);
+            auto a = left;
+            a.copyFrom(0, 0, a, 1, 0, a.getNumSamples());
+            y.copyFrom(0, 0, y, 1, 0, y.getNumSamples());
+            return change(a, y, 2950, 3050);
+        };
+        const double linked = rightCut(100), apart = rightCut(0);
+        check(linked < -5 && apart > -2,
+              m + "Link 100 cuts both sides (" + n1(linked) + "), 0 only the one (" + n1(apart) + ")");
     }
     // Attack: with a slow one the start of a burst gets through
-    auto burst = make (fs, 2, 2, [] (double t, int) { return t > 1 ? (float) (0.2 * std::sin (tau * 3000 * t)) : 0.f; }); for (int live : { 0, 1 }) { auto run = [&] (float a) { Rig r (fs); flat (r); r.set ("live", (float) live); r.set ("depth", 90); r.set ("attack", a); return r.process (burst); }; const int at = 48000 + (live ? 0 : 2048) + 1900; const double quick = rmsDb (run (0.5f), at, 960), slow = rmsDb (run (200), at, 960); check (slow > quick + 3, juce::String (live ? "No latency" : "Normal") + ": slow Attack lets the start through (" + n1 (slow) + " vs " + n1 (quick) + " dB)"); }
+    auto burst = make(fs, 2, 2, [](double t, int) { return t > 1 ? (float)(0.2 * std::sin(tau * 3000 * t)) : 0.f; });
+    for (int live : {0, 1}) {
+        auto run = [&](float a) {
+            Rig r(fs);
+            flat(r);
+            r.set("live", (float)live);
+            r.set("depth", 90);
+            r.set("attack", a);
+            return r.process(burst);
+        };
+        const int at = 48000 + (live ? 0 : 2048) + 1900;
+        const double quick = rmsDb(run(0.5f), at, 960), slow = rmsDb(run(200), at, 960);
+        check(slow > quick + 3, juce::String(live ? "No latency" : "Normal") +
+                                    ": slow Attack lets the start through (" + n1(slow) + " vs " + n1(quick) + " dB)");
+    }
     // The same cut at every sample rate
-    juce::String list; double least = 0, most = -100; for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 }) { const auto x = mixOf (pink (4, 0.08f * (float) std::sqrt (rate / fs), rate), tone (3000, 4, 0.12f, rate)); Rig r (rate); const double c = change (x, r.process (x), 2950, 3050, rate); least = std::min (least, c); most = std::max (most, c); list << n1 (c) << " "; } check (most - least < 2, "about the same cut at 44.1, 48, 96 and 192 kHz: " + list);
+    juce::String list;
+    double least = 0, most = -100;
+    for (double rate : {44100.0, 48000.0, 96000.0, 192000.0}) {
+        const auto x = mixOf(pink(4, 0.08f * (float)std::sqrt(rate / fs), rate), tone(3000, 4, 0.12f, rate));
+        Rig r(rate);
+        const double c = change(x, r.process(x), 2950, 3050, rate);
+        least = std::min(least, c);
+        most = std::max(most, c);
+        list << n1(c) << " ";
+    }
+    check(most - least < 2, "about the same cut at 44.1, 48, 96 and 192 kHz: " + list);
 }
 
-static void plugin()
-{
-    kit::section ("Plugin");
-    Rig r (fs); r.set ("depth", 71); r.set ("b4on", 1); r.set ("b4hz", 1234); r.set ("live", 1); juce::MemoryBlock mb; r.p.getStateInformation (mb);
-    Rig q (fs); q.p.setStateInformation (mb.getData(), (int) mb.getSize()); check (std::abs (q.p.value ("depth") - 71) < 0.1 && std::abs (q.p.value ("b4hz") - 1234) < 1 && q.p.bands()[3].on, "state comes back"); check (q.p.getLatencySamples() == 0, "latency follows the state");
-    q.p.setStateInformation ("junk", 4); check (std::abs (q.p.value ("depth") - 71) < 0.1, "junk state is ignored");
-    Rig m (fs, 4096, false); check (layout (m.p, juce::AudioChannelSet::mono()), "mono is allowed"); m.prepare(); auto x = tone (1000, 1, 0.3f, fs, 1); m.run (x); check (finite (x) && x.getMagnitude (24000, 20000) > 0.01f, "mono works");
-    Rig u (fs); u.p.checkpoint(); u.set ("depth", 90); check (u.p.edited(), "an edit is noticed"); u.p.undo(); check (std::abs (u.p.value ("depth") - 50) < 0.1 && ! u.p.edited(), "undo"); u.p.redo(); check (std::abs (u.p.value ("depth") - 90) < 0.1, "redo");
-    const auto f = juce::File (KIT_PLUGIN_DIR).getChildFile ("build/tmp/test.balm"); check (u.p.savePreset (f), "saves a preset"); Rig v (fs); check (v.p.loadPreset (f) && std::abs (v.p.value ("depth") - 90) < 0.1 && ! v.p.edited(), "loads it back"); f.deleteFile();
+static void plugin() {
+    kit::section("Plugin");
+    Rig r(fs);
+    r.set("depth", 71);
+    r.set("b4on", 1);
+    r.set("b4hz", 1234);
+    r.set("live", 1);
+    juce::MemoryBlock mb;
+    r.p.getStateInformation(mb);
+    Rig q(fs);
+    q.p.setStateInformation(mb.getData(), (int)mb.getSize());
+    check(std::abs(q.p.value("depth") - 71) < 0.1 && std::abs(q.p.value("b4hz") - 1234) < 1 && q.p.bands()[3].on,
+          "state comes back");
+    check(q.p.getLatencySamples() == 0, "latency follows the state");
+    q.p.setStateInformation("junk", 4);
+    check(std::abs(q.p.value("depth") - 71) < 0.1, "junk state is ignored");
+    Rig m(fs, 4096, false);
+    check(layout(m.p, juce::AudioChannelSet::mono()), "mono is allowed");
+    m.prepare();
+    auto x = tone(1000, 1, 0.3f, fs, 1);
+    m.run(x);
+    check(finite(x) && x.getMagnitude(24000, 20000) > 0.01f, "mono works");
+    Rig u(fs);
+    u.p.checkpoint();
+    u.set("depth", 90);
+    check(u.p.edited(), "an edit is noticed");
+    u.p.undo();
+    check(std::abs(u.p.value("depth") - 50) < 0.1 && !u.p.edited(), "undo");
+    u.p.redo();
+    check(std::abs(u.p.value("depth") - 90) < 0.1, "redo");
+    const auto f = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/test.balm");
+    check(u.p.savePreset(f), "saves a preset");
+    Rig v(fs);
+    check(v.p.loadPreset(f) && std::abs(v.p.value("depth") - 90) < 0.1 && !v.p.edited(), "loads it back");
+    f.deleteFile();
 }
 
-static void presetChecks()
-{
-    kit::section ("Presets");
-    const auto in = music (fs, 4, 0.4f);
-    for (auto& pr : factoryPresets())
-    {
-        Rig r (fs); r.p.loadPreset (pr); bool ids = true; for (auto& [id, v] : pr.values) { auto* q = r.p.state.getParameter (id); ids &= q != nullptr && std::abs (r.p.value (id) - v) < 0.02f * std::max (1.f, std::abs (v)); }
-        const auto out = r.process (in); const int lat = r.p.getLatencySamples(); const double e = errDb (in, out, lat, 9600), lv = rmsDb (out, 9600) - rmsDb (in, 9600);
-        check (ids && finite (out) && ! r.p.edited() && lv < 0.3 && lv > -14, juce::String (pr.name) + ": level " + n1 (lv) + " dB, difference " + n1 (e) + " dB");
+static void presetChecks() {
+    kit::section("Presets");
+    const auto in = music(fs, 4, 0.4f);
+    for (auto &pr : factoryPresets()) {
+        Rig r(fs);
+        r.p.loadPreset(pr);
+        bool ids = true;
+        for (auto &[id, v] : pr.values) {
+            auto *q = r.p.state.getParameter(id);
+            ids &= q != nullptr && std::abs(r.p.value(id) - v) < 0.02f * std::max(1.f, std::abs(v));
+        }
+        const auto out = r.process(in);
+        const int lat = r.p.getLatencySamples();
+        const double e = errDb(in, out, lat, 9600), lv = rmsDb(out, 9600) - rmsDb(in, 9600);
+        check(ids && finite(out) && !r.p.edited() && lv < 0.3 && lv > -14,
+              juce::String(pr.name) + ": level " + n1(lv) + " dB, difference " + n1(e) + " dB");
     }
 }
 
-static void window()
-{
-    kit::section ("Window");
-    Rig r (fs); std::unique_ptr<juce::AudioProcessorEditor> own (r.p.createEditor()); auto& ed = dynamic_cast<BalmEditor&> (*own); auto& g = ed.graphForTest();
-    const auto a = g.nodeAt (1); drag (g, a, a + juce::Point<float> (60, -50)); check (r.p.value ("b2hz") > 3300 && r.p.value ("b2db") > 3, "dragging a square moves the band"); r.p.undo(); check (std::abs (r.p.value ("b2db")) < 0.1, "undo puts it back");
-    const juce::Point<float> spot (g.xOf (500), a.y + 60); g.mouseDoubleClick (mouse (g, spot, spot, 2)); check (r.p.bands()[3].on && std::abs (r.p.value ("b4hz") - 500) < 10 && g.selected() == 3, "double-click adds a band");
-    const auto n = g.nodeAt (3); g.mouseDoubleClick (mouse (g, n, n, 2)); check (! r.p.bands()[3].on && g.selected() >= 0, "double-click removes it");
-    for (int i = 0; i < 8; ++i) g.remove (g.selected()); ed.tick(); check (g.selected() == -1, "all bands can go"); r.p.loadPreset (factoryPresets()[0]); ed.tick(); check (g.selected() >= 0, "a preset brings them back");
-    auto x = mixOf (pink (2, 0.08f), tone (3000, 2, 0.12f)); r.run (x); for (int i = 0; i < 10; ++i) ed.tick(); const auto im = snapshot (ed, 1);
-    auto cyan = [] (juce::Colour c) { return like (col::ion.withMultipliedBrightness (0.45f), 60) (c) || like (col::ion) (c); }; const int cx = 20 + (int) g.xOf (3000); const int hot = countPixels (im, { cx - 10, 94, 20, 60 }, cyan), cold = countPixels (im, { 20 + (int) g.xOf (700), 94 + 20, 20, 40 }, cyan); check (hot > 300 && cold < hot / 4, "the cut shows at 3 kHz (" + juce::String (hot) + " vs " + juce::String (cold) + ")");
-    const int whites = countPixels (im, { 20 + (int) g.xOf (1000), 88 + (int) a.y - 6, 60, 12 }, like (col::text)); check (whites > 50, "the sensitivity line shows (" + juce::String (whites) + ")");
-    if (auto* mode = kit::find<ui::Choice> (ed)) { mode->buttons[1]->onClick(); const bool hard = r.p.value ("mode") > 0.5f && mode->buttons[1]->getToggleState() && ! mode->buttons[0]->getToggleState(); r.p.undo(); check (hard && r.p.value ("mode") < 0.5f && mode->value() == 0, "Soft / Hard switches, and undo takes it back"); } else check (false, "Soft / Hard found");
-    if (auto* bar = kit::find<ui::PresetBar> (ed)) { bar->next.onClick(); ed.tick(); check (bar->name.getButtonText() == factoryPresets()[1].name, "the arrow loads the next preset"); } else check (false, "preset bar found");
-    ed.setSize (1680, 1140); check (snapshot (ed, 1).getWidth() == 1680, "it resizes");
+static void window() {
+    kit::section("Window");
+    Rig r(fs);
+    std::unique_ptr<juce::AudioProcessorEditor> own(r.p.createEditor());
+    auto &ed = dynamic_cast<BalmEditor &>(*own);
+    auto &g = ed.graphForTest();
+    const auto a = g.nodeAt(1);
+    drag(g, a, a + juce::Point<float>(60, -50));
+    check(r.p.value("b2hz") > 3300 && r.p.value("b2db") > 3, "dragging a square moves the band");
+    r.p.undo();
+    check(std::abs(r.p.value("b2db")) < 0.1, "undo puts it back");
+    const juce::Point<float> spot(g.xOf(500), a.y + 60);
+    g.mouseDoubleClick(mouse(g, spot, spot, 2));
+    check(r.p.bands()[3].on && std::abs(r.p.value("b4hz") - 500) < 10 && g.selected() == 3, "double-click adds a band");
+    const auto n = g.nodeAt(3);
+    g.mouseDoubleClick(mouse(g, n, n, 2));
+    check(!r.p.bands()[3].on && g.selected() >= 0, "double-click removes it");
+    for (int i = 0; i < 8; ++i)
+        g.remove(g.selected());
+    ed.tick();
+    check(g.selected() == -1, "all bands can go");
+    r.p.loadPreset(factoryPresets()[0]);
+    ed.tick();
+    check(g.selected() >= 0, "a preset brings them back");
+    auto x = mixOf(pink(2, 0.08f), tone(3000, 2, 0.12f));
+    r.run(x);
+    for (int i = 0; i < 10; ++i)
+        ed.tick();
+    const auto im = snapshot(ed, 1);
+    auto cyan = [](juce::Colour c) {
+        return like(col::ion.withMultipliedBrightness(0.45f), 60)(c) || like(col::ion)(c);
+    };
+    const int cx = 20 + (int)g.xOf(3000);
+    const int hot = countPixels(im, {cx - 10, 94, 20, 60}, cyan),
+              cold = countPixels(im, {20 + (int)g.xOf(700), 94 + 20, 20, 40}, cyan);
+    check(hot > 300 && cold < hot / 4,
+          "the cut shows at 3 kHz (" + juce::String(hot) + " vs " + juce::String(cold) + ")");
+    const int whites = countPixels(im, {20 + (int)g.xOf(1000), 88 + (int)a.y - 6, 60, 12}, like(col::text));
+    check(whites > 50, "the sensitivity line shows (" + juce::String(whites) + ")");
+    if (auto *mode = kit::find<ui::Choice>(ed)) {
+        mode->buttons[1]->onClick();
+        const bool hard =
+            r.p.value("mode") > 0.5f && mode->buttons[1]->getToggleState() && !mode->buttons[0]->getToggleState();
+        r.p.undo();
+        check(hard && r.p.value("mode") < 0.5f && mode->value() == 0, "Soft / Hard switches, and undo takes it back");
+    } else
+        check(false, "Soft / Hard found");
+    if (auto *bar = kit::find<ui::PresetBar>(ed)) {
+        bar->next.onClick();
+        ed.tick();
+        check(bar->name.getButtonText() == factoryPresets()[1].name, "the arrow loads the next preset");
+    } else
+        check(false, "preset bar found");
+    ed.setSize(1680, 1140);
+    check(snapshot(ed, 1).getWidth() == 1680, "it resizes");
 }
 
-static void cpu()
-{
-    kit::section ("CPU");
-    for (double rate : { 48000.0, 96000.0 }) for (int live : { 0, 1 }) { Rig r (rate); r.set ("live", (float) live); auto x = music (rate, 10, 0.5f); const double c = cpuPercent (10, [&] { r.run (x, 128); }); check (c < 10, juce::String (rate / 1000, 0) + "k " + (live ? "no latency" : "normal") + ": " + n1 (c) + " % of one core"); }
+static void cpu() {
+    kit::section("CPU");
+    for (double rate : {48000.0, 96000.0})
+        for (int live : {0, 1}) {
+            Rig r(rate);
+            r.set("live", (float)live);
+            auto x = music(rate, 10, 0.5f);
+            const double c = cpuPercent(10, [&] { r.run(x, 128); });
+            check(c < 10, juce::String(rate / 1000, 0) + "k " + (live ? "no latency" : "normal") + ": " + n1(c) +
+                              " % of one core");
+        }
 }
 
-int main (int argc, char** argv)
-{
-    juce::ScopedJuceInitialiser_GUI gui; const juce::String what = argc > 1 ? argv[1] : "all";
-    if (what == "snapshot")
-    {   // snapshot <folder> <preset>: the window with a demo beat playing
-        const juce::File dir (argc > 2 ? juce::String (argv[2]) : juce::String (BALM_DIR) + "/Previews"); const juce::String name = argc > 3 ? argv[3] : "Start";
-        Rig r (fs); if (! kit::hooks::loadPreset (r.p, name)) { std::cerr << "No preset " << name << "\n"; return 1; }
-        std::unique_ptr<juce::AudioProcessorEditor> ed (r.p.createEditor()); auto b = mixOf (beat (4.02), pink (4.02, 0.03f)); auto ring = tone (3100, 4.02, 0.05f); b = mixOf (b, ring);
-        for (int i = 0; i + 1600 <= b.getNumSamples(); i += 1600) { r.run (b, i, 1600, 400); dynamic_cast<BalmEditor&> (*ed).tick(); }
-        std::cout << savePng (snapshot (*ed), dir.getChildFile ("Balm - " + name + ".png")).getFullPathName() << "\n"; return 0;
+int main(int argc, char **argv) {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const juce::String what = argc > 1 ? argv[1] : "all";
+    if (what == "snapshot") { // snapshot <folder> <preset>: the window with a demo beat playing
+        const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(BALM_DIR) + "/Previews");
+        const juce::String name = argc > 3 ? argv[3] : "Start";
+        Rig r(fs);
+        if (!kit::hooks::loadPreset(r.p, name)) {
+            std::cerr << "No preset " << name << "\n";
+            return 1;
+        }
+        std::unique_ptr<juce::AudioProcessorEditor> ed(r.p.createEditor());
+        auto b = mixOf(beat(4.02), pink(4.02, 0.03f));
+        auto ring = tone(3100, 4.02, 0.05f);
+        b = mixOf(b, ring);
+        for (int i = 0; i + 1600 <= b.getNumSamples(); i += 1600) {
+            r.run(b, i, 1600, 400);
+            dynamic_cast<BalmEditor &>(*ed).tick();
+        }
+        std::cout << savePng(snapshot(*ed), dir.getChildFile("Balm - " + name + ".png")).getFullPathName() << "\n";
+        return 0;
     }
-    for (auto [n, f] : { std::pair { "engine", engineChecks }, { "sound", sound }, { "plugin", plugin }, { "presets", presetChecks }, { "window", window }, { "cpu", cpu } }) if (what == "all" || what == n) f();
+    for (auto [n, f] : {std::pair{"engine", engineChecks},
+                        {"sound", sound},
+                        {"plugin", plugin},
+                        {"presets", presetChecks},
+                        {"window", window},
+                        {"cpu", cpu}})
+        if (what == "all" || what == n)
+            f();
     return summary();
 }
