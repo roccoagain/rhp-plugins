@@ -1,6 +1,7 @@
 # Plugins
 
 Audio plugins built with JUCE (`JUCE/`, shared by all of them), each in its own folder: `Balm/`, `DeadTime/`, `Flint/`, `MaxQ/`.
+This folder is one git repo. JUCE is a submodule pinned to a release: after cloning, run `git submodule update --init`, and don't edit it.
 Each plugin may have its own CLAUDE.md with more rules. AU on Apple Silicon is enough unless a plugin says otherwise.
 
 ## Shared tools: `Common/`
@@ -37,9 +38,10 @@ Every plugin draws itself with this, so one edit changes them all. Don't copy it
 - You can't listen. To judge sound, render the user's own files (or demo signals), then read the numbers and look at the PNG. When tuning toward a reference, use `compare`. Ask the user for mixes and references rather than guessing from made-up music.
 - To see the UI, use `./snapshot.sh`, which shows the window with audio playing, then look at the PNG. Don't ask the user to open a DAW to check layout.
 - Tests: `./run_tests.sh` runs everything (slow sections run side by side); `./run_tests.sh <section> [args]` runs one. Run them after every change to DSP or UI, and keep them passing.
-- Before changing a plugin a lot, copy what you'll touch into `<Plugin>/Backup/<short-name>/`. The folder isn't under git.
+- Before changing a plugin a lot, make sure its current state is committed. `Backup/` folders are old copies from before git: ignored by it, and not added to any more.
+- Format C++ with `clang-format -i` on the files you changed. The root `.clang-format` (LLVM, 4 spaces, 120 columns) covers everything except `JUCE/`. Put comments above a line of code, not after several statements on one line.
 - `./install.sh` copies the plugin into `~/Library/Audio/Plug-Ins`. Only run it when the user approves. After changing a plugin's name, company or buses, raise `VERSION` in its `CMakeLists.txt` first: macOS keeps showing the old details until the version changes. Check with `auval -a`.
-- Keep output inside the plugin folder: `Previews/` for UI pictures, `Renders/` for render output, `build/tmp/` for scratch, `Backup/` for code backups.
+- Keep output inside the plugin folder: `Previews/` for UI pictures, `Renders/` for render output, `build/tmp/` for scratch. Git ignores all of these.
 
 ## Starting a new plugin
 1. Copy `CMakeLists.txt` from the closest existing plugin and change the names and codes. Every plugin is by Right Half-Plane, the user's company: `COMPANY_NAME "Right Half-Plane"`, `BUNDLE_ID com.righthalfplane.<name>`, `PLUGIN_MANUFACTURER_CODE Rhpl`, and a new `PLUGIN_CODE` (taken: Bktk, Blst, Dplr). The first four plugins here keep their older manufacturer codes, because saved projects find them by those. Keep the `plugin_ui(...)` and `plugin_kit(...)` lines. Build the window from `ui::Window` and the other parts in `Common/UI/Widgets.h`.
