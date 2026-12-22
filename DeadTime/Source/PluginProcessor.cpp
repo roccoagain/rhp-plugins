@@ -41,7 +41,7 @@ void DeadTimeProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mid
             waiting = false;
         }
 
-    dsp::Transport t;
+    deadtime::Transport t;
     if (auto *head = getPlayHead())
         if (const auto p = head->getPosition()) {
             t.bpm = juce::jlimit(10.0, 999.0, p->getBpm().orFallback(120.0));
@@ -51,7 +51,7 @@ void DeadTimeProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mid
             t.barStart = p->getPpqPositionOfLastBarStart().orFallback(0.0);
             t.playing = p->getIsPlaying() && p->getPpqPosition().hasValue();
         }
-    dsp::Settings s;
+    deadtime::Settings s;
     s.timeOn = *pTime > 0.5f;
     s.volumeOn = *pVolume > 0.5f;
     s.bypass = *pBypass > 0.5f;

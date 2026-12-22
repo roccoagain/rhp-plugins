@@ -1,12 +1,12 @@
 #include "PluginEditor.h"
 #include <Dial.h>
+#include <Notes.h>
 
 static const juce::Rectangle<float> frame{16, 54, 372, 474}, dial{16, 54, 372, 316}, tempo{16, 376, 372, 86},
     sure{30, 474, 344, 42};
-static const char *const noteNames[]{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
 juce::String KeyDetectorEditor::keyName(int key, bool minor) {
-    return key < 0 ? juce::String("--") : juce::String(noteNames[key]) + (minor ? " minor" : " major");
+    return key < 0 ? juce::String("--") : juce::String(dsp::keyNames[(size_t)key]) + (minor ? " minor" : " major");
 }
 juce::String KeyDetectorEditor::camelot(int key, bool minor) {
     // Up a fifth is one step round the wheel. A minor is 8A and C major is 8B.
@@ -75,7 +75,8 @@ void KeyDetectorEditor::draw(juce::Graphics &g) {
         g.fillPath(wedge(outer));
         g.setColour(in ? col::ion : col::line);
         g.fillPath(wedge(inner + (outer - inner) * l.notes[(size_t)i]));
-        put(g, noteNames[i], juce::Rectangle<float>(34, 18).withCentre(c.getPointOnCircumference(outer + 18, a)),
+        put(g, dsp::keyNames[(size_t)(i)],
+            juce::Rectangle<float>(34, 18).withCentre(c.getPointOnCircumference(outer + 18, a)),
             Look::text(14, i == key),
             i == key ? col::ion
             : in     ? col::text
@@ -91,7 +92,7 @@ void KeyDetectorEditor::draw(juce::Graphics &g) {
         put(g, "--", {c.x - 80, c.y - 34, 160, 50}, Look::figures(50), col::dim);
         put(g, "no clear key", {c.x - 80, c.y + 20, 160, 18}, Look::text(13), col::dim);
     } else {
-        put(g, noteNames[key], {c.x - 80, c.y - 62, 160, 58}, Look::figures(58), col::text);
+        put(g, dsp::keyNames[(size_t)key], {c.x - 80, c.y - 62, 160, 58}, Look::figures(58), col::text);
         put(g, minor ? "minor" : "major", {c.x - 80, c.y - 6, 160, 24}, Look::figures(20), col::text);
         put(g, camelot(key, minor), {c.x - 80, c.y + 20, 160, 18}, Look::text(14), col::dim);
         if (const int other = l.runnerUp; other >= 0)

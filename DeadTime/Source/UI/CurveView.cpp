@@ -566,12 +566,12 @@ void CurveView::drawGrid(juce::Graphics &g) const {
 void CurveView::drawWave(juce::Graphics &g) const {
     const auto r = plot();
     const auto &v = p.view();
-    const float w = r.getWidth() / dsp::columns;
+    const float w = r.getWidth() / deadtime::columns;
     float top = 0.02f;
     for (auto &a : volume ? v.before : v.in)
         top = std::max(top, a.load(std::memory_order_relaxed));
     juce::RectangleList<float> back, front;
-    for (int i = 0; i < dsp::columns; ++i) {
+    for (int i = 0; i < deadtime::columns; ++i) {
         const float x = r.getX() + (float)i * w;
         if (volume) {
             const float b = v.before[i] / top * r.getHeight(), a = v.after[i] / top * r.getHeight();

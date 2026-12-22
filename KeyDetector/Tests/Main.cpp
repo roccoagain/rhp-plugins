@@ -169,7 +169,7 @@ static void plugin() {
     r.process(silence(3));
     check(r.keyText() == "A minor" && r.l.bpm > 0, "and a long silence");
     r.process(chords(3, false, 10));
-    check(r.keyText() == "D# major", "but new sound after it starts afresh: " + r.keyText());
+    check(r.keyText() == "Eb major", "but new sound after it starts afresh: " + r.keyText());
     r.l.restart();
     check(r.l.key < 0 && r.l.heard <= 0 && r.l.bpm <= 0, "Restart clears at once");
 
@@ -242,7 +242,7 @@ int main(int argc, char **argv) {
         return score(juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]),
                      Share::parse(argc > 3 ? argv[3] : "0/1"));
     if (what == "snapshot") { // snapshot <folder> [sound file]: listening, then with a reading
-        const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(KEYDETECTOR_DIR) + "/Previews");
+        const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(KIT_PLUGIN_DIR) + "/Previews");
         double rate = 48000;
         auto song = argc > 3 ? readAudio(juce::File::getCurrentWorkingDirectory().getChildFile(argv[3]), rate)
                              : chords(6, true, 20);

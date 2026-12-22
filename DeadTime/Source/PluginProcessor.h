@@ -9,10 +9,10 @@ public:
     void processBlock(juce::AudioBuffer<float> &, juce::MidiBuffer &) override;
     juce::AudioProcessorEditor *createEditor() override;
     double getTailLengthSeconds() const override {
-        return dsp::Engine::historySeconds();
+        return deadtime::Engine::historySeconds();
     } // a curve can play old sound after the input ends
 
-    const dsp::Engine::View &view() const { return engine.view; }
+    const deadtime::Engine::View &view() const { return engine.view; }
 
     // The pattern that plays. Change it from the message thread only.
     Pattern pattern() const;
@@ -32,11 +32,11 @@ protected:
 private:
     bool store(const Pattern &);
 
-    dsp::Engine engine;
+    deadtime::Engine engine;
     mutable juce::CriticalSection lock; // guards current, never taken by the audio thread
     Pattern current;
     juce::SpinLock mailLock; // hands the compiled pattern to the audio thread
-    dsp::CompiledPattern mail;
+    deadtime::CompiledPattern mail;
     std::atomic<bool> waiting{false};
     std::atomic<float> *pTime, *pVolume, *pTimeFade, *pVolumeFade, *pAmount, *pLows, *pMix, *pNudge, *pBypass;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DeadTimeProcessor)

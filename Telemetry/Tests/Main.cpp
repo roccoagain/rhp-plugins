@@ -138,7 +138,7 @@ int main(int argc, char **argv) {
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::String what = argc > 1 ? argv[1] : "all";
     if (what == "snapshot") { // snapshot <folder> [sound file]: the window with music playing
-        const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(TELEMETRY_DIR) + "/Previews");
+        const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(KIT_PLUGIN_DIR) + "/Previews");
         double rate = 48000;
         auto song = argc > 3 ? readAudio(juce::File::getCurrentWorkingDirectory().getChildFile(argv[3]), rate)
                              : music(rate, 15.1, 0.5f);

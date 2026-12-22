@@ -13,8 +13,8 @@ struct Pattern {
         return name == o.name && timeBars == o.timeBars && volumeBars == o.volumeBars && time == o.time &&
                volume == o.volume && edited == o.edited;
     }
-    dsp::CompiledPattern compiled() const {
-        dsp::CompiledPattern c;
+    deadtime::CompiledPattern compiled() const {
+        deadtime::CompiledPattern c;
         c.time.build(time, false);
         c.volume.build(volume, true);
         c.timeBars = timeBars;

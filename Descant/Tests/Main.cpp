@@ -452,7 +452,7 @@ int main(int argc, char **argv) {
     if (what == "track")
         return track(argc > 2 ? argv[2] : "");
     if (what == "snapshot") { // snapshot <folder> <preset> [listen]: the window with a made-up singer
-        const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(DESCANT_DIR) + "/Previews");
+        const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(KIT_PLUGIN_DIR) + "/Previews");
         const juce::String name = argc > 3 ? argv[3] : "Third up";
         Rig r(fs);
         if (!kit::hooks::loadPreset(r.p, name)) {

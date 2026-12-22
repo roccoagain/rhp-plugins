@@ -534,7 +534,7 @@ static void plugin() {
         check(ok, "a damaged pattern loads as something playable");
     }
     {
-        const auto dir = juce::File(DEADTIME_DIR).getChildFile("build/tmp");
+        const auto dir = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp");
         dir.createDirectory();
         Rig a;
         a.use(preset("Boomerang"));
@@ -542,7 +542,7 @@ static void plugin() {
         bool ok = a.p.savePreset(one) && a.p.pattern().name == "One";
         Rig b;
         ok &= b.p.loadPreset(one) && b.p.pattern().name == "One" && b.p.pattern().time == preset("Boomerang").time;
-        ok &= !b.p.loadPreset(juce::File(DEADTIME_DIR).getChildFile("CLAUDE.md"));
+        ok &= !b.p.loadPreset(juce::File(KIT_PLUGIN_DIR).getChildFile("CLAUDE.md"));
         one.deleteFile();
         check(ok, "your own presets save and load");
     }
@@ -707,7 +707,7 @@ int main(int argc, char **argv) {
     if (what == "save") // save <version>: see Common/Kit/Saved.h
         return savedProjects().write(argc > 2 ? argv[2] : "");
     if (what == "snapshot") { // snapshot <folder> <preset>: a picture of the window with the demo beat playing
-        const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(DEADTIME_DIR) + "/Previews");
+        const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(KIT_PLUGIN_DIR) + "/Previews");
         const juce::String name = argc > 3 ? argv[3] : "Glitch Bar A";
         Rig r(fs, 140);
         r.use(preset(name));

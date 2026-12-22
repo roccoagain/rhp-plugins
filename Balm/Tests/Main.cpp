@@ -402,7 +402,7 @@ int main(int argc, char **argv) {
     if (what == "save") // save <version>: see Common/Kit/Saved.h
         return savedProjects().write(argc > 2 ? argv[2] : "");
     if (what == "snapshot") { // snapshot <folder> <preset>: the window with a demo beat playing
-        const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(BALM_DIR) + "/Previews");
+        const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(KIT_PLUGIN_DIR) + "/Previews");
         const juce::String name = argc > 3 ? argv[3] : "Start";
         Rig r(fs);
         if (!kit::hooks::loadPreset(r.p, name)) {
