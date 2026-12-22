@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <PresetMenu.h>
 
 static const juce::Rectangle<int> keyBox{16, 54, 232, 292}, rollBox{258, 54, 506, 292}, stageBox{774, 54, 330, 292},
     voicesBox{16, 356, 1088, 144};
@@ -18,34 +19,25 @@ DescantEditor::DescantEditor(DescantProcessor &pr)
            {{"In key", "Harmonies stay in the key: a 3rd is major or minor, whichever fits the note you sing."},
             {"Exact", "Harmonies keep the same distance in semitones, whatever the key. Good for octaves and doubles."},
             {"MIDI", "Harmonies sing the notes you play. Send a MIDI track to Descant and hold a chord."}},
-           3, 6, 0, [&pr] { pr.checkpoint(); }),
+           3, 6, 0),
       key(*pr.state.getParameter("key"), keyNames(), "Key", "The key of the song. Presets never change it."),
       scale(*pr.state.getParameter("scale"), scaleNames(), "Scale", "The scale of the song. Presets never change it."),
       human(pr.state, "human", "Human",
-            "Lets every voice drift a little in pitch, timing and level, like real singers.",
-            [&pr] { pr.checkpoint(); }),
+            "Lets every voice drift a little in pitch, timing and level, like real singers."),
       tune(pr.state, "tune", "Tune",
-           "At 0 % harmonies copy every bend and wobble you sing. At 100 % they are locked to the note.",
-           [&pr] { pr.checkpoint(); }),
-      glide(pr.state, "glide", "Glide", "How long harmonies take to slide from one note to the next.",
-            [&pr] { pr.checkpoint(); }),
-      formant(pr.state, "formant", "Formant", "Left: a bigger, darker throat. Right: a smaller, brighter one.",
-              [&pr] { pr.checkpoint(); }),
+           "At 0 % harmonies copy every bend and wobble you sing. At 100 % they are locked to the note."),
+      glide(pr.state, "glide", "Glide", "How long harmonies take to slide from one note to the next."),
+      formant(pr.state, "formant", "Formant", "Left: a bigger, darker throat. Right: a smaller, brighter one."),
       chipmunk(pr.state, "chipmunk", "Chipmunk",
-               "At 0 % every note sounds like the same person. At 100 % high notes go chipmunk and low ones go giant.",
-               [&pr] { pr.checkpoint(); }),
+               "At 0 % every note sounds like the same person. At 100 % high notes go chipmunk and low ones go giant."),
       esses(pr.state, "esses", "Esses",
-            "How loud consonants and breaths are in the harmonies. Lower keeps S sounds from piling up.",
-            [&pr] { pr.checkpoint(); }),
-      lowCut(pr.state, "lowcut", "Low cut", "Removes everything below this from the harmonies.",
-             [&pr] { pr.checkpoint(); }),
-      highCut(pr.state, "highcut", "High cut", "Removes everything above this from the harmonies, to tuck them behind.",
-              [&pr] { pr.checkpoint(); }),
-      lead(pr.state, "lead", "Lead", "Level of what you sang. All the way down leaves only the harmonies.",
-           [&pr] { pr.checkpoint(); }),
-      harmony(pr.state, "harmony", "Harmony", "Level of all the harmonies together.", [&pr] { pr.checkpoint(); }),
-      width(pr.state, "width", "Width", "Brings every voice in towards the centre, or lets it stand where you put it.",
-            [&pr] { pr.checkpoint(); }),
+            "How loud consonants and breaths are in the harmonies. Lower keeps S sounds from piling up."),
+      lowCut(pr.state, "lowcut", "Low cut", "Removes everything below this from the harmonies."),
+      highCut(pr.state, "highcut", "High cut",
+              "Removes everything above this from the harmonies, to tuck them behind."),
+      lead(pr.state, "lead", "Lead", "Level of what you sang. All the way down leaves only the harmonies."),
+      harmony(pr.state, "harmony", "Harmony", "Level of all the harmonies together."),
+      width(pr.state, "width", "Width", "Brings every voice in towards the centre, or lets it stand where you put it."),
       noDelay(pr.state, "nodelay", "Lead has no delay",
               "For recording: you hear yourself at once and the harmonies follow 30 ms later."),
       bypass(pr.state, "bypass", "Bypass", "Plays the original sound.") {
@@ -59,7 +51,8 @@ DescantEditor::DescantEditor(DescantProcessor &pr)
         body.addAndMakeVisible(t);
     }
     stage.choose = [this](int v) { choose(v); };
-    setUpPresets();
+    rhp::connect(presets, p, [this](const juce::String &s) { say(s); });
+    help(presets.name, "Presets: which voices sing, and how. They never change the key.");
     help(roll, "White is what you sing. " ACCENT_NAME " is the harmonies. The shaded rows are the notes of the key.");
     help(stage, "Drag a voice left or right to pan it, up or down to change its level. Double-click to reset it.");
     help(findKey, "Listens to 8 seconds of singing and sets Key and Scale for you.");
@@ -71,10 +64,7 @@ DescantEditor::DescantEditor(DescantProcessor &pr)
         else
             p.startListening();
     };
-    removeBtn.onClick = [this] {
-        p.checkpoint();
-        p.set(p.voiceId(chosen, "on"), 0);
-    };
+    removeBtn.onClick = [this] { p.set(p.voiceId(chosen, "on"), 0); };
     const char *texts[]{"How loud this voice is.", "Where this voice stands, left to right.",
                         "This voice's throat. A small difference makes it sound like another singer.",
                         "Fine pitch, in hundredths of a semitone. A few either way thickens a double.",
@@ -84,7 +74,6 @@ DescantEditor::DescantEditor(DescantProcessor &pr)
         s.setSliderStyle(juce::Slider::LinearHorizontal);
         s.setTextBoxStyle(juce::Slider::TextBoxRight, false, 70, 24);
         s.setTitle(wordNames[i]);
-        s.onDragStart = [this] { p.checkpoint(); };
         help(s, texts[i]);
         body.addAndMakeVisible(s);
     }
@@ -95,7 +84,6 @@ DescantEditor::DescantEditor(DescantProcessor &pr)
 
 void DescantEditor::choose(int voice) {
     if (!p.inUse(voice)) {
-        p.checkpoint();
         p.set(p.voiceId(voice, "on"), 1);
     }
     chosen = voice;
@@ -130,40 +118,6 @@ void DescantEditor::showVoice() {
     }
     for (int i = 0; i < 5; ++i)
         links[i] = std::make_unique<ui::State::SliderAttachment>(p.state, p.voiceId(now, words[i]), sliders[i]);
-}
-
-// Presets
-void DescantEditor::stepPreset(int by) {
-    const auto &all = factoryPresets();
-    int at = by > 0 ? -1 : 0;
-    for (int i = 0; i < (int)all.size(); ++i)
-        if (p.presetName() == all[(size_t)i].name)
-            at = i;
-    p.loadPreset(all[(size_t)((at + by + (int)all.size()) % (int)all.size())]);
-}
-void DescantEditor::setUpPresets() {
-    presets.folder = DescantProcessor::presetDir();
-    presets.extension = "descant";
-    presets.newName = "My preset";
-    presets.step = [this](int by) { stepPreset(by); };
-    presets.undo = [this] { p.undo(); };
-    presets.redo = [this] { p.redo(); };
-    presets.load = [this](const juce::File &f) { return p.loadPreset(f); };
-    presets.save = [this](const juce::File &f) { return p.savePreset(f); };
-    presets.say = [this](const juce::String &s) { say(s); };
-    presets.fillMenu = [this](juce::PopupMenu &m) {
-        auto safe = juce::Component::SafePointer<DescantEditor>(this);
-        juce::String group;
-        for (auto &f : factoryPresets()) {
-            if (group != f.group)
-                m.addSectionHeader(group = f.group);
-            m.addItem(f.name, true, p.presetName() == f.name, [safe, &f] {
-                if (safe)
-                    safe->p.loadPreset(f);
-            });
-        }
-    };
-    help(presets.name, "Presets: which voices sing, and how. They never change the key.");
 }
 
 // Layout and painting

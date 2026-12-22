@@ -1,0 +1,182 @@
+#pragma once
+#include "Params.h"
+
+// What every plugin's processor has in common. Pick the one that fits and derive from it:
+//   Basic            no settings, nothing to save (a meter)
+//   Processor        parameters, saved with the project
+//   WithUndo         and undo, over the parameters and one more thing of your own (a drawn curve)
+//   PresetProcessor  and presets that are a set of parameter values
+namespace rhp {
+class Basic : public juce::AudioProcessor {
+public:
+    // Stereo or mono in and out, and a sidechain input if asked for.
+    explicit Basic(const juce::String &name, bool sidechain = false) : AudioProcessor(buses(sidechain)), title(name) {}
+    bool isBusesLayoutSupported(const BusesLayout &) const override;
+    void releaseResources() override {}
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return title; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override { return 0; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return "Default"; }
+    void changeProgramName(int, const juce::String &) override {}
+    void getStateInformation(juce::MemoryBlock &) override {}
+    void setStateInformation(const void *, int) override {}
+
+private:
+    static BusesProperties buses(bool sidechain);
+    const juce::String title;
+};
+
+class Processor : public Basic {
+public:
+    // tag names the state in saved projects, so it never changes.
+    Processor(const juce::String &name, const juce::String &tag, Params, bool sidechain = false);
+    juce::AudioProcessorParameter *getBypassParameter() const override { return state.getParameter("bypass"); }
+    void getStateInformation(juce::MemoryBlock &) override;
+    void setStateInformation(const void *, int) override;
+
+    juce::AudioProcessorValueTreeState state;
+    std::atomic<float> *raw(const juce::String &id) const { return state.getRawParameterValue(id); }
+    float value(const juce::String &id) const { return raw(id)->load(); }
+    void set(const juce::String &id, float); // in the parameter's own units, as one gesture
+
+protected:
+    // Raise this when a new version saves something an older loadMore() would read wrongly, and keep reading the old
+    // ones. Projects from before there were versions are 0. Then run ./run_tests.sh save <version>.
+    static constexpr int stateVersion = 1;
+    // For anything saved besides parameters.
+    virtual void saveMore(juce::ValueTree &) {}
+    virtual void loadMore(juce::ValueTree &, int /*version*/) {} // take out what is yours
+};
+
+// Undo. Document is whatever undo restores besides parameters; it needs ==.
+// Every change made with a control is a step by itself, because controls tell the host when a change starts. Only two
+// things need help: checkpoint() before changing the document, and step() around code that sets several parameters.
+// Message thread only.
+template <class Document> class WithUndo : public Processor, private juce::AudioProcessorParameter::Listener {
+public:
+    template <class... Args> explicit WithUndo(Args &&...args) : Processor(std::forward<Args>(args)...) {
+        for (auto *q : getParameters())
+            q->addListener(this);
+    }
+    ~WithUndo() override {
+        for (auto *q : getParameters())
+            q->removeListener(this);
+    }
+    void checkpoint() {
+        if (inStep > 0)
+            return;
+        undos.push_back(now());
+        redos.clear();
+        if (undos.size() > 100)
+            undos.erase(undos.begin());
+    }
+    // While the result is alive, every change belongs to one step. fresh = false adds to the step before.
+    class Step {
+    public:
+        Step(WithUndo &w, bool fresh) : owner(w) {
+            if (fresh)
+                owner.checkpoint();
+            ++owner.inStep;
+        }
+        ~Step() { --owner.inStep; }
+        JUCE_DECLARE_NON_COPYABLE(Step)
+
+    private:
+        WithUndo &owner;
+    };
+    [[nodiscard]] Step step(bool fresh = true) { return {*this, fresh}; }
+    void undo() { travel(undos, redos); }
+    void redo() { travel(redos, undos); }
+    bool canUndo() const { return !undos.empty(); }
+    bool canRedo() const { return !redos.empty(); }
+
+protected:
+    virtual Document document() const = 0;
+    virtual void setDocument(const Document &) = 0;
+    // For listening, not part of the sound being made: undo leaves these alone.
+    juce::StringArray notUndone{"bypass"};
+
+private:
+    struct Moment {
+        std::vector<float> values;
+        Document document;
+        bool operator==(const Moment &o) const { return values == o.values && document == o.document; }
+    };
+    bool undoes(const juce::AudioProcessorParameter *q) const {
+        auto *r = dynamic_cast<const juce::RangedAudioParameter *>(q);
+        return r != nullptr && !notUndone.contains(r->getParameterID());
+    }
+    Moment now() const {
+        Moment m{{}, document()};
+        for (auto *q : getParameters())
+            m.values.push_back(undoes(q) ? q->getValue() : 0);
+        return m;
+    }
+    void travel(std::vector<Moment> &from, std::vector<Moment> &to) {
+        const auto here = now();
+        while (!from.empty() && from.back() == here)
+            from.pop_back(); // a click that changed nothing is not a step
+        if (from.empty())
+            return;
+        to.push_back(here);
+        const auto &there = from.back();
+        for (int i = 0; i < getParameters().size(); ++i)
+            if (auto *q = getParameters()[i]; undoes(q) && !juce::exactlyEqual(q->getValue(), there.values[(size_t)i]))
+                q->setValueNotifyingHost(there.values[(size_t)i]);
+        setDocument(there.document);
+        from.pop_back();
+    }
+    void parameterValueChanged(int, float) override {}
+    void parameterGestureChanged(int index, bool starting) override {
+        if (starting && juce::MessageManager::existsAndIsCurrentThread() && undoes(getParameters()[index]))
+            checkpoint();
+    }
+    std::vector<Moment> undos, redos;
+    int inStep = 0;
+};
+
+// Values are in each parameter's own units; anything not listed goes back to its default.
+struct Preset {
+    juce::String group, name, note;
+    std::vector<std::pair<juce::String, float>> values;
+};
+// The preset that was loaded last, and what the parameters were then.
+struct PresetLabel {
+    juce::String name, note, clean;
+    bool operator==(const PresetLabel &o) const { return name == o.name && note == o.note && clean == o.clean; }
+};
+class PresetProcessor : public WithUndo<PresetLabel> {
+public:
+    // The first preset is the one a new instance starts with. keep: parameters that presets never touch.
+    PresetProcessor(const juce::String &name, const juce::String &tag, Params, const std::vector<Preset> &factory,
+                    juce::StringArray keep, bool sidechain = false);
+    const std::vector<Preset> &factory() const { return presets; }
+    void loadPreset(const Preset &);
+    bool loadPreset(const juce::File &);
+    bool savePreset(const juce::File &);
+    bool loadFactoryPreset(const juce::String &name);
+    void stepPreset(int by); // the next factory preset (1) or the one before (-1)
+    juce::File presetDir() const;
+    juce::String presetExtension() const { return getName().toLowerCase(); }
+    juce::String presetName() const { return document().name; }
+    juce::String presetNote() const { return document().note; }
+    bool edited() const { return document().clean != fingerprint(); }
+
+protected:
+    PresetLabel document() const override;
+    void setDocument(const PresetLabel &) override;
+
+private:
+    template <class F> void forEachInPreset(F) const;
+    void named(const juce::String &name, const juce::String &note) { setDocument({name, note, fingerprint()}); }
+    juce::String fingerprint() const;
+    const std::vector<Preset> &presets;
+    const juce::StringArray kept;
+    const juce::String presetTag;
+};
+} // namespace rhp

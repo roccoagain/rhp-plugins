@@ -15,46 +15,25 @@ double gridBeats(int choice) {
     return beats[std::clamp(choice, 0, 5)];
 }
 
-static juce::AudioProcessorValueTreeState::ParameterLayout layout() {
-    using namespace juce;
-    AudioProcessorValueTreeState::ParameterLayout l;
-    auto percent = [&l](const char *id, const char *name) {
-        l.add(std::make_unique<AudioParameterFloat>(ParameterID(id, 1), name, NormalisableRange<float>(0, 100, 1),
-                                                    100.f,
-                                                    AudioParameterFloatAttributes().withStringFromValueFunction(
-                                                        [](float v, int) { return String(roundToInt(v)) + " %"; })));
-    };
-    l.add(std::make_unique<AudioParameterChoice>(ParameterID("key", 1), "Key", keyNames(), 0));
-    l.add(std::make_unique<AudioParameterChoice>(ParameterID("scale", 1), "Scale", scaleNames(), 0));
-    percent("tune", "Tune strength");
-    l.add(std::make_unique<AudioParameterChoice>(ParameterID("grid", 1), "Grid", gridNames(), 3));
-    percent("tighten", "Timing strength");
-    l.add(std::make_unique<AudioParameterBool>(ParameterID("bypass", 1), "Original", false));
+static rhp::Params params() {
+    rhp::Params l;
+    l.choice("key", "Key", keyNames(), 0);
+    l.choice("scale", "Scale", scaleNames(), 0);
+    l.add("tune", "Tune strength", {0, 100, 1}, 100, rhp::text::percent);
+    l.choice("grid", "Grid", gridNames(), 3);
+    l.add("tighten", "Timing strength", {0, 100, 1}, 100, rhp::text::percent);
+    l.onOff("bypass", "Original", false);
     return l;
 }
 
 PitchEditorProcessor::PitchEditorProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo())
-                         .withOutput("Output", juce::AudioChannelSet::stereo())),
-      Thread("Pitch Editor"), state(*this, nullptr, "PITCHEDITOR", layout()) {
+    : Processor("Pitch Editor", "PITCHEDITOR", params()), Thread("Pitch Editor") {
     pitched::Reader::get(); // built here, not on the audio thread
     startThread(Priority::normal);
 }
 PitchEditorProcessor::~PitchEditorProcessor() {
     cancelPendingUpdate();
     stopThread(10000);
-}
-bool PitchEditorProcessor::isBusesLayoutSupported(const BusesLayout &l) const {
-    const auto in = l.getMainInputChannelSet();
-    return in == l.getMainOutputChannelSet() &&
-           (in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo());
-}
-void PitchEditorProcessor::set(const char *id, float v) {
-    auto *q = state.getParameter(id);
-    q->beginChangeGesture();
-    q->setValueNotifyingHost(q->convertTo0to1(v));
-    q->endChangeGesture();
 }
 juce::AudioProcessorEditor *PitchEditorProcessor::createEditor() { return new PitchEditorEditor(*this); }
 

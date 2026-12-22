@@ -1,12 +1,12 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-static juce::AudioProcessorValueTreeState::ParameterLayout layout() {
+static rhp::Params params() {
     using namespace juce;
-    AudioProcessorValueTreeState::ParameterLayout l;
+    rhp::Params l;
     auto add = [&l](const char *id, const char *name, float lo, float hi, float def, const char *unit) {
         const String u(unit);
-        l.add(std::make_unique<AudioParameterFloat>(
+        l.list.add(std::make_unique<AudioParameterFloat>(
             ParameterID(id, 1), name, NormalisableRange<float>(lo, hi), def,
             AudioParameterFloatAttributes()
                 .withLabel(u)
@@ -20,22 +20,15 @@ static juce::AudioProcessorValueTreeState::ParameterLayout layout() {
     add("attack", "Attack", -100, 100, 0, "%");
     add("sustain", "Sustain", -100, 100, 0, "%");
     add("mix", "Dry/Wet", 0, 100, 100, "%");
-    l.add(std::make_unique<AudioParameterBool>(ParameterID("clip", 1), "Clip", true));
-    l.add(std::make_unique<AudioParameterBool>(ParameterID("external", 1), "External Sidechain", false));
+    l.onOff("clip", "Clip", true);
+    l.onOff("external", "External Sidechain", false);
     add("scgain", "Sidechain Gain", -24, 24, 0, "dB");
-    l.add(std::make_unique<AudioParameterChoice>(ParameterID("emphasis", 1), "Emphasis",
-                                                 StringArray{"Off", "Low", "Mid", "High"}, 0));
-    l.add(std::make_unique<AudioParameterBool>(ParameterID("bypass", 1), "Bypass", false));
+    l.choice("emphasis", "Emphasis", {"Off", "Low", "Mid", "High"}, 0);
+    l.onOff("bypass", "Bypass", false);
     return l;
 }
 
-FlintProcessor::FlintProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "FLINT", layout()) {
-    auto raw = [this](const char *id) { return state.getRawParameterValue(id); };
+FlintProcessor::FlintProcessor() : Processor("Flint", "FLINT", params(), true) {
     pAttack = raw("attack");
     pSustain = raw("sustain");
     pMix = raw("mix");
@@ -44,15 +37,6 @@ FlintProcessor::FlintProcessor()
     pGain = raw("scgain");
     pEmphasis = raw("emphasis");
     pBypass = raw("bypass");
-}
-
-bool FlintProcessor::isBusesLayoutSupported(const BusesLayout &b) const {
-    const auto mono = juce::AudioChannelSet::mono(), stereo = juce::AudioChannelSet::stereo(),
-               out = b.getMainOutputChannelSet();
-    if (out != b.getMainInputChannelSet() || (out != mono && out != stereo))
-        return false;
-    const auto sc = b.inputBuses.size() > 1 ? b.getChannelSet(true, 1) : juce::AudioChannelSet::disabled();
-    return sc.isDisabled() || sc == mono || sc == stereo;
 }
 
 void FlintProcessor::prepareToPlay(double rate, int) {
@@ -151,16 +135,6 @@ void FlintProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
     holdLargest(sustainDb, topS);
     if (over)
         clipped = true;
-}
-
-void FlintProcessor::getStateInformation(juce::MemoryBlock &mb) {
-    if (auto x = state.copyState().createXml())
-        copyXmlToBinary(*x, mb);
-}
-void FlintProcessor::setStateInformation(const void *d, int n) {
-    if (auto x = getXmlFromBinary(d, n))
-        if (x->hasTagName(state.state.getType()))
-            state.replaceState(juce::ValueTree::fromXml(*x));
 }
 
 juce::AudioProcessorEditor *FlintProcessor::createEditor() { return new FlintEditor(*this); }

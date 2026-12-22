@@ -16,8 +16,6 @@ private:
     void layout() override;
     void draw(juce::Graphics &) override;
     void showBand(); // points the band strip at the selected band
-    void setUpPresets();
-    void stepPreset(int by);
 
     BalmProcessor &p;
     GraphView graph;

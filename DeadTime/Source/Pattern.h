@@ -1,6 +1,6 @@
 #pragma once
 #include "Engine.h"
-#include <juce_audio_utils/juce_audio_utils.h>
+#include <Processor.h>
 
 // What plays: a time curve and a volume curve, each with its own length.
 struct Pattern {

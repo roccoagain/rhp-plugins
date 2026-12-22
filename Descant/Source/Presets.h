@@ -1,25 +1,20 @@
 #pragma once
-#include <string>
-#include <vector>
+#include <Processor.h>
 
 constexpr int maxSteps = 14, maxSemis = 24; // furthest a voice can go: two octaves
 
 // Named by the technique. Values are in each parameter's own units; anything not listed goes back to its default,
 // except the key and scale, which presets never touch.
-struct Preset {
-    const char *group, *name, *note;
-    std::vector<std::pair<std::string, float>> values;
-};
 namespace preset {
 struct V { // one voice
     int interval;
     float db, pan, formant = 0, cents = 0, delay = 0;
 };
-using Values = std::vector<std::pair<std::string, float>>;
+using Values = std::vector<std::pair<juce::String, float>>;
 inline Values voices(const std::vector<V> &list, bool exact, Values rest) {
     rest.push_back({"mode", exact ? 1.f : 0.f});
     for (size_t i = 0; i < 8; ++i) {
-        const auto id = "v" + std::to_string(i + 1);
+        const auto id = "v" + juce::String(i + 1);
         rest.push_back({id + "on", i < list.size() ? 1.f : 0.f});
         if (i >= list.size())
             continue;
@@ -45,9 +40,9 @@ inline Values midi(const std::vector<V> &list, Values rest = {}) {
 } // namespace preset
 
 // In key, intervals are scale steps: 2 = 3rd, 4 = 5th, 7 = octave. Exact ones are semitones.
-inline const std::vector<Preset> &factoryPresets() {
+inline const std::vector<rhp::Preset> &factoryPresets() {
     using namespace preset;
-    static const std::vector<Preset> all{
+    static const std::vector<rhp::Preset> all{
         {"Harmony", "Third up", "One voice a third above. Set the key first.", inKey({{2, -6, 0}})},
         {"Harmony", "Third up, fourth down", "One above, one below: the usual pop chorus.",
          inKey({{2, -7, -45, 0.5f}, {-3, -8, 45, -0.5f}})},

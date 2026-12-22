@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <PresetMenu.h>
 
 static const juce::Rectangle<int> graphBox{16, 54, 1088, 446};
 static const struct {
@@ -14,32 +15,23 @@ static const char *const bandWords[]{"hz", "db", "q", "focus"};
 
 BalmEditor::BalmEditor(BalmProcessor &pr)
     : Window(pr, 1120, 760), p(pr), graph(pr),
-      depth(pr.state, "depth", "Depth", "How hard it cuts. Turn it up until the harshness goes, then back a little.",
-            [&pr] { pr.checkpoint(); }),
+      depth(pr.state, "depth", "Depth", "How hard it cuts. Turn it up until the harshness goes, then back a little."),
       detail(pr.state, "detail", "Detail",
-             "Low makes a few wide cuts. High makes many narrow ones, for single ringing tones.",
-             [&pr] { pr.checkpoint(); }),
-      maxCut(pr.state, "maxcut", "Max cut", "No frequency is ever turned down more than this.",
-             [&pr] { pr.checkpoint(); }),
-      attack(pr.state, "attack", "Attack", "How quickly a cut comes in. Longer lets the start of each hit through.",
-             [&pr] { pr.checkpoint(); }),
-      release(pr.state, "release", "Release", "How quickly a cut lets go. Longer is smoother.",
-              [&pr] { pr.checkpoint(); }),
+             "Low makes a few wide cuts. High makes many narrow ones, for single ringing tones."),
+      maxCut(pr.state, "maxcut", "Max cut", "No frequency is ever turned down more than this."),
+      attack(pr.state, "attack", "Attack", "How quickly a cut comes in. Longer lets the start of each hit through."),
+      release(pr.state, "release", "Release", "How quickly a cut lets go. Longer is smoother."),
       detailTilt(pr.state, "detailtilt", "Detail",
-                 "Right: narrower cuts in the highs, wider in the lows. Left: the opposite.",
-                 [&pr] { pr.checkpoint(); }),
-      speedTilt(pr.state, "speedtilt", "Speed", "Right: faster in the highs, slower in the lows. Left: the opposite.",
-                [&pr] { pr.checkpoint(); }),
+                 "Right: narrower cuts in the highs, wider in the lows. Left: the opposite."),
+      speedTilt(pr.state, "speedtilt", "Speed", "Right: faster in the highs, slower in the lows. Left: the opposite."),
       link(pr.state, "link", "Link",
-           "At 100 % both sides get the same cuts, so the image stays put. At 0 % each side is on its own.",
-           [&pr] { pr.checkpoint(); }),
-      mix(pr.state, "mix", "Mix", "Blends the original sound back in.", [&pr] { pr.checkpoint(); }),
-      trim(pr.state, "trim", "Wet trim", "Level of the processed sound, to make up for what was cut.",
-           [&pr] { pr.checkpoint(); }),
+           "At 100 % both sides get the same cuts, so the image stays put. At 0 % each side is on its own."),
+      mix(pr.state, "mix", "Mix", "Blends the original sound back in."),
+      trim(pr.state, "trim", "Wet trim", "Level of the processed sound, to make up for what was cut."),
       mode(*pr.state.getParameter("mode"),
            {{"Soft", "Cuts whatever sticks out, however loud or quiet the sound is. The transparent choice."},
             {"Hard", "Cuts more when the sound is louder, like a compressor. For heavier control and effects."}},
-           2, 6, 0, [&pr] { pr.checkpoint(); }),
+           2, 6, 0),
       ms(pr.state, "ms", "Mid/Side", "Works on the middle and the sides instead of left and right."),
       external(pr.state, "external", "Sidechain",
                "Listens to the sidechain input and cuts this track where that one is strong. Choose the source in your "
@@ -50,7 +42,8 @@ BalmEditor::BalmEditor(BalmProcessor &pr)
       bypass(pr.state, "bypass", "Bypass", "Plays the original sound.") {
     add({&graph, &depth, &detail,    &maxCut,  &attack, &release, &detailTilt, &speedTilt, &link, &mix,
          &trim,  &type,  &removeBtn, &presets, &mode,   &ms,      &external,   &delta,     &live, &bypass});
-    setUpPresets();
+    rhp::connect(presets, p, [this](const juce::String &s) { say(s); });
+    help(presets.name, "Presets, named by the problem they fix. Pick the closest, then adjust Depth.");
     help(graph, "Drag a square up to cut more there, down to cut less. Scroll to change its width. It changes where "
                 "Balm works, not the tone.");
     type.addItemList({"Bell", "Low cut", "High cut", "Low shelf", "High shelf", "Only here", "Tilt"}, 1);
@@ -68,7 +61,6 @@ BalmEditor::BalmEditor(BalmProcessor &pr)
         s.setSliderStyle(juce::Slider::LinearHorizontal);
         s.setTextBoxStyle(juce::Slider::TextBoxRight, false, 76, 24);
         s.setTitle(names[i]);
-        s.onDragStart = [this] { p.checkpoint(); };
         help(s, texts[i]);
         body.addAndMakeVisible(s);
     }
@@ -99,40 +91,6 @@ void BalmEditor::showBand() {
     for (int i = 0; i < 4; ++i)
         bandLinks[i] =
             std::make_unique<ui::State::SliderAttachment>(p.state, p.bandId(b, bandWords[i]), bandSliders[i]);
-}
-
-// Presets
-void BalmEditor::stepPreset(int by) {
-    const auto &all = factoryPresets();
-    int at = by > 0 ? -1 : 0;
-    for (int i = 0; i < (int)all.size(); ++i)
-        if (p.presetName() == all[(size_t)i].name)
-            at = i;
-    p.loadPreset(all[(size_t)((at + by + (int)all.size()) % (int)all.size())]);
-}
-void BalmEditor::setUpPresets() {
-    presets.folder = BalmProcessor::presetDir();
-    presets.extension = "balm";
-    presets.newName = "My preset";
-    presets.step = [this](int by) { stepPreset(by); };
-    presets.undo = [this] { p.undo(); };
-    presets.redo = [this] { p.redo(); };
-    presets.load = [this](const juce::File &f) { return p.loadPreset(f); };
-    presets.save = [this](const juce::File &f) { return p.savePreset(f); };
-    presets.say = [this](const juce::String &s) { say(s); };
-    presets.fillMenu = [this](juce::PopupMenu &m) {
-        auto safe = juce::Component::SafePointer<BalmEditor>(this);
-        juce::String group;
-        for (auto &f : factoryPresets()) {
-            if (group != f.group)
-                m.addSectionHeader(group = f.group);
-            m.addItem(f.name, true, p.presetName() == f.name, [safe, &f] {
-                if (safe)
-                    safe->p.loadPreset(f);
-            });
-        }
-    };
-    help(presets.name, "Presets, named by the problem they fix. Pick the closest, then adjust Depth.");
 }
 
 // Layout and painting

@@ -1,15 +1,11 @@
 #pragma once
-#include <vector>
+#include <Processor.h>
 
 // Named by the problem they fix or the technique. Values are in each parameter's own units; anything not listed goes
 // back to its default.
-struct Preset {
-    const char *group, *name, *note;
-    std::vector<std::pair<const char *, float>> values;
-};
-inline const std::vector<Preset> &factoryPresets() {
+inline const std::vector<rhp::Preset> &factoryPresets() {
     using B = balm::BandType;
-    static const std::vector<Preset> all{
+    static const std::vector<rhp::Preset> all{
         {"", "Start", "A gentle all-round setting. Turn Depth until the harshness goes.", {}},
         {"Fix",
          "Harsh highs",

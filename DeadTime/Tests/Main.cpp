@@ -584,6 +584,14 @@ static void plugin() {
     check(points(false).size() == 3, "redo brings the first point back");
     r.p.undo();
     ed.tick();
+    r.p.set("mix", 40);
+    r.p.checkpoint();
+    r.p.setPattern(preset("Boomerang"));
+    r.p.undo();
+    check(r.p.pattern() == Pattern() && std::abs(r.p.value("mix") - 40) < 0.6,
+          "undo takes back a preset, not the knob");
+    r.p.undo();
+    check(std::abs(r.p.value("mix") - 100) < 0.6, "and then the knob");
     ed.toolsForTest().mode = Tools::Paint;
     dragTo(v, v.at(0.03, 0.02), v.at(0.22, 0.02));
     check(std::abs(r.p.pattern().volume.valueAt(0.1)) < 1e-6 && r.p.pattern().volume.valueAt(0.3) == 1,

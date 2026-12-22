@@ -1,6 +1,6 @@
 #pragma once
 #include "Edit.h"
-#include <juce_audio_utils/juce_audio_utils.h>
+#include <Processor.h>
 
 juce::StringArray keyNames();
 juce::StringArray scaleNames();
@@ -32,32 +32,15 @@ struct Clip {
 };
 using Doc = std::vector<Clip>;
 
-class PitchEditorProcessor : public juce::AudioProcessor, private juce::Thread, private juce::AsyncUpdater {
+class PitchEditorProcessor : public rhp::Processor, private juce::Thread, private juce::AsyncUpdater {
 public:
     PitchEditorProcessor();
     ~PitchEditorProcessor() override;
     void prepareToPlay(double, int) override;
-    void releaseResources() override {}
-    bool isBusesLayoutSupported(const BusesLayout &) const override;
     void processBlock(juce::AudioBuffer<float> &, juce::MidiBuffer &) override;
     juce::AudioProcessorEditor *createEditor() override;
-    bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "Pitch Editor"; }
-    bool acceptsMidi() const override { return false; }
-    bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 0; }
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return "Default"; }
-    void changeProgramName(int, const juce::String &) override {}
     void getStateInformation(juce::MemoryBlock &) override;
     void setStateInformation(const void *, int) override;
-    juce::AudioProcessorParameter *getBypassParameter() const override { return state.getParameter("bypass"); }
-
-    juce::AudioProcessorValueTreeState state;
-    float value(const char *id) const { return state.getRawParameterValue(id)->load(); }
-    void set(const char *id, float v);
 
     // ---- Capture
     enum class Capture { idle, armed, recording, analysing };

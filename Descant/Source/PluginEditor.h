@@ -19,8 +19,6 @@ private:
     void layout() override;
     void draw(juce::Graphics &) override;
     void showVoice();
-    void setUpPresets();
-    void stepPreset(int by);
 
     DescantProcessor &p;
     RollView roll;

@@ -13,8 +13,8 @@ function(plugin_ui target)
     juce_add_binary_data(${target}UIFonts HEADER_NAME UIFonts.h NAMESPACE fonts
         SOURCES "${PLUGIN_KIT_DIR}/UI/Fonts/GeistMono-Medium.otf" "${PLUGIN_KIT_DIR}/UI/Fonts/GeistMono-SemiBold.otf")
     set_target_properties(${target}UIFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    target_sources(${target} PRIVATE "${PLUGIN_KIT_DIR}/UI/Look.cpp" "${PLUGIN_KIT_DIR}/UI/Widgets.cpp")
-    target_include_directories(${target} PUBLIC "${PLUGIN_KIT_DIR}/UI" "${PLUGIN_KIT_DIR}/Dsp")
+    target_sources(${target} PRIVATE "${PLUGIN_KIT_DIR}/UI/Look.cpp" "${PLUGIN_KIT_DIR}/UI/Widgets.cpp" "${PLUGIN_KIT_DIR}/Plugin/Processor.cpp")
+    target_include_directories(${target} PUBLIC "${PLUGIN_KIT_DIR}/UI" "${PLUGIN_KIT_DIR}/Dsp" "${PLUGIN_KIT_DIR}/Plugin")
     target_link_libraries(${target} PRIVATE ${target}UIFonts)
 endfunction()
 

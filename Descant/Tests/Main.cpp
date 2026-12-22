@@ -351,6 +351,15 @@ static void window() {
         check(bar->name.getButtonText() == factoryPresets()[1].name, "the arrow loads the next preset");
     } else
         check(false, "preset bar found");
+    if (auto *menu = kit::find<ui::Menu>(ed)) {
+        r.p.set("human", 44);
+        menu->box.setSelectedItemIndex(7, juce::sendNotificationSync);
+        const bool set = juce::roundToInt(r.p.value("key")) == 7;
+        r.p.undo();
+        check(set && r.p.value("key") < 0.5f && std::abs(r.p.value("human") - 44) < 0.1,
+              "the Key menu is an undo step by itself");
+    } else
+        check(false, "Key menu found");
     ed.setSize(1680, 1140);
     check(snapshot(ed, 1).getWidth() == 1680, "it resizes");
 }

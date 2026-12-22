@@ -338,6 +338,30 @@ static void window() {
         check(bar->name.getButtonText() == factoryPresets()[1].name, "the arrow loads the next preset");
     } else
         check(false, "preset bar found");
+    auto press = [&](const juce::String &text) {
+        for (auto *c : ed.getChildComponent(0)->getChildren())
+            if (auto *b = dynamic_cast<juce::Button *>(c); b && b->getButtonText() == text)
+                b->triggerClick();
+        pump(0.05);
+    };
+    r.p.set("depth", 33);
+    press("Mid/Side");
+    const bool on = r.p.value("ms") > 0.5f;
+    r.p.undo();
+    check(on && r.p.value("ms") < 0.5f && std::abs(r.p.value("depth") - 33) < 0.1,
+          "a switch is an undo step by itself");
+    press("Bypass");
+    r.p.undo();
+    check(r.p.value("bypass") > 0.5f && std::abs(r.p.value("depth") - 33) > 1, "undo leaves Bypass alone");
+    r.p.set("bypass", 0);
+    const auto was = r.p.value("b2hz");
+    {
+        const auto both = r.p.step();
+        r.p.set("b2hz", 5000);
+        r.p.set("b2db", 9);
+    }
+    r.p.undo();
+    check(std::abs(r.p.value("b2hz") - was) < 1 && r.p.value("b2db") < 8, "changes made together are one step");
     ed.setSize(1680, 1140);
     check(snapshot(ed, 1).getWidth() == 1680, "it resizes");
 }

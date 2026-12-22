@@ -1,15 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-TelemetryProcessor::TelemetryProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)) {}
-bool TelemetryProcessor::isBusesLayoutSupported(const BusesLayout &b) const {
-    const auto out = b.getMainOutputChannelSet();
-    return out == b.getMainInputChannelSet() &&
-           (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo());
-}
+TelemetryProcessor::TelemetryProcessor() : Basic("Telemetry") {}
 // Hosts call this (and reset) whenever they like, often on every play. The reading belongs to the user, so it is only
 // lost when the sample rate changes.
 void TelemetryProcessor::prepareToPlay(double rate, int) {

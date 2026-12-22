@@ -1,16 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-KeyDetectorProcessor::KeyDetectorProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      Thread("Key Detector analyser") {}
-bool KeyDetectorProcessor::isBusesLayoutSupported(const BusesLayout &b) const {
-    const auto out = b.getMainOutputChannelSet();
-    return out == b.getMainInputChannelSet() &&
-           (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo());
-}
+KeyDetectorProcessor::KeyDetectorProcessor() : Basic("Key Detector"), Thread("Key Detector analyser") {}
 // Hosts call this whenever they like, often on every play, so the reading is only lost when the sample rate changes.
 void KeyDetectorProcessor::prepareToPlay(double rate, int) {
     if (!juce::exactlyEqual(rate, preparedRate)) {

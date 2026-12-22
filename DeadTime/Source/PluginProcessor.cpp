@@ -1,51 +1,24 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-static juce::AudioProcessorValueTreeState::ParameterLayout layout() {
-    using namespace juce;
-    AudioProcessorValueTreeState::ParameterLayout l;
-    auto add = [&l](const char *id, const char *name, NormalisableRange<float> range, float def,
-                    std::function<String(float)> text) {
-        l.add(std::make_unique<AudioParameterFloat>(
-            ParameterID(id, 1), name, range, def,
-            AudioParameterFloatAttributes()
-                .withStringFromValueFunction([text](float v, int) { return text(v); })
-                .withValueFromStringFunction([](const String &s) { return s.getFloatValue(); })));
-    };
-    auto onOff = [&l](const char *id, const char *name, bool def) {
-        l.add(std::make_unique<AudioParameterBool>(ParameterID(id, 1), name, def));
-    };
-    auto skewed = [](float lo, float hi, float step, float centre) {
-        NormalisableRange<float> r(lo, hi, step);
-        r.setSkewForCentre(centre);
-        return r;
-    };
-    auto ms = [](float v) { return String(v, v < 10 ? 1 : 0) + " ms"; };
-    auto percent = [](float v) { return String(roundToInt(v)) + " %"; };
+static rhp::Params params() {
+    using juce::String, juce::roundToInt, rhp::text::ms, rhp::text::percent;
+    rhp::Params l;
 
-    onOff("time", "Time On", true);
-    add("timefade", "Time Smooth", skewed(0.5f, 60, 0.1f, 8), 5, ms);
-    add("lows", "Keep Lows", skewed(20, 500, 1, 130), 20,
-        [](float v) { return v <= 20.5f ? String("Off") : String(roundToInt(v)) + " Hz"; });
-    onOff("volume", "Volume On", true);
-    add("amount", "Volume Amount", {0, 100, 1}, 100, percent);
-    add("volumefade", "Volume Smooth", skewed(0.5f, 60, 0.1f, 8), 4, ms);
-    add("mix", "Mix", {0, 100, 1}, 100, percent);
-    add("nudge", "Nudge", {-50, 50, 0.1f}, 0, [](float v) {
-        if (std::abs(v) < 0.05f)
-            v = 0;
-        return (v > 0 ? "+" : "") + String(v, 1) + " ms";
-    });
-    onOff("bypass", "Bypass", false);
+    l.onOff("time", "Time On", true);
+    l.add("timefade", "Time Smooth", rhp::Params::skewed(0.5f, 60, 0.1f, 8), 5, ms);
+    l.add("lows", "Keep Lows", rhp::Params::skewed(20, 500, 1, 130), 20,
+          [](float v) { return v <= 20.5f ? String("Off") : String(roundToInt(v)) + " Hz"; });
+    l.onOff("volume", "Volume On", true);
+    l.add("amount", "Volume Amount", {0, 100, 1}, 100, percent);
+    l.add("volumefade", "Volume Smooth", rhp::Params::skewed(0.5f, 60, 0.1f, 8), 4, ms);
+    l.add("mix", "Mix", {0, 100, 1}, 100, percent);
+    l.add("nudge", "Nudge", {-50, 50, 0.1f}, 0, [](float v) { return rhp::text::withSign(v, 1, " ms"); });
+    l.onOff("bypass", "Bypass", false);
     return l;
 }
 
-DeadTimeProcessor::DeadTimeProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "DEADTIME", layout()) {
-    auto raw = [this](const char *id) { return state.getRawParameterValue(id); };
+DeadTimeProcessor::DeadTimeProcessor() : WithUndo("Dead Time", "DEADTIME", params()) {
     pTime = raw("time");
     pVolume = raw("volume");
     pTimeFade = raw("timefade");
@@ -56,11 +29,6 @@ DeadTimeProcessor::DeadTimeProcessor()
     pNudge = raw("nudge");
     pBypass = raw("bypass");
     store({});
-}
-bool DeadTimeProcessor::isBusesLayoutSupported(const BusesLayout &b) const {
-    const auto out = b.getMainOutputChannelSet();
-    return out == b.getMainInputChannelSet() &&
-           (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo());
 }
 void DeadTimeProcessor::prepareToPlay(double rate, int) { engine.prepare(rate); }
 void DeadTimeProcessor::reset() { engine.reset(); }
@@ -122,44 +90,16 @@ void DeadTimeProcessor::setPattern(const Pattern &p) {
     if (store(p))
         updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
 } // so the DAW knows there is something to save
-void DeadTimeProcessor::checkpoint() {
-    undos.push_back(pattern());
-    redos.clear();
-    if (undos.size() > 100)
-        undos.erase(undos.begin());
-}
-void DeadTimeProcessor::travel(std::vector<Pattern> &from, std::vector<Pattern> &to) {
-    const auto now = pattern();
-    while (!from.empty() && from.back() == now)
-        from.pop_back(); // a click that changed nothing is not a step
-    if (from.empty())
-        return;
-    to.push_back(now);
-    setPattern(from.back());
-    from.pop_back();
-}
-void DeadTimeProcessor::undo() { travel(undos, redos); }
-void DeadTimeProcessor::redo() { travel(redos, undos); }
-
 // Saving
-void DeadTimeProcessor::getStateInformation(juce::MemoryBlock &mb) {
-    auto t = state.copyState();
+void DeadTimeProcessor::saveMore(juce::ValueTree &t) {
     t.removeChild(t.getChildWithName("PATTERN"), nullptr);
     t.appendChild(pattern().save(), nullptr);
-    if (auto x = t.createXml())
-        copyXmlToBinary(*x, mb);
 }
-void DeadTimeProcessor::setStateInformation(const void *d, int n) {
-    const auto x = getXmlFromBinary(d, n);
-    if (!x || !x->hasTagName(state.state.getType()))
-        return;
-    auto t = juce::ValueTree::fromXml(*x);
-    const auto p = t.getChildWithName("PATTERN");
-    if (p.isValid()) {
+void DeadTimeProcessor::loadMore(juce::ValueTree &t, int) {
+    if (const auto p = t.getChildWithName("PATTERN"); p.isValid()) {
         store(Pattern::load(p));
         t.removeChild(p, nullptr);
     }
-    state.replaceState(t);
 }
 juce::File DeadTimeProcessor::presetDir() {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)

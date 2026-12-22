@@ -45,7 +45,6 @@ void GraphView::select(int i) {
 void GraphView::remove(int i) {
     if (i < 0)
         return;
-    p.checkpoint();
     p.set(p.bandId(i, "on"), 0);
     const auto bands = p.bands();
     int next = -1;
@@ -67,7 +66,6 @@ void GraphView::mouseDown(const juce::MouseEvent &e) {
         return;
     select(held);
     grab = nodeAt(held) - e.position;
-    p.checkpoint();
     for (auto *w : {"hz", "db"})
         p.state.getParameter(p.bandId(held, w))->beginChangeGesture();
 }
@@ -101,7 +99,7 @@ void GraphView::mouseDoubleClick(const juce::MouseEvent &e) {
     const auto bands = p.bands();
     for (int i = 0; i < balm::maxBands; ++i)
         if (!bands[(size_t)i].on) {
-            p.checkpoint();
+            const auto step = p.step();
             p.set(p.bandId(i, "type"), balm::Bell);
             p.set(p.bandId(i, "hz"), hzOf(e.position.x));
             p.set(p.bandId(i, "db"), dbOf(e.position.y));
@@ -119,8 +117,7 @@ void GraphView::mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWheel
     if (i < 0)
         return;
     const auto t = juce::Time::getMillisecondCounter();
-    if (t - lastWheel > 500)
-        p.checkpoint();
+    const auto step = p.step(t - lastWheel > 500);
     lastWheel = t;
     p.set(p.bandId(i, "q"), juce::jlimit(0.2f, 8.f, p.bands()[(size_t)i].q * std::exp2(w.deltaY * 2)));
 }

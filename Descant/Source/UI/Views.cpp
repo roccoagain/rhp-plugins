@@ -126,7 +126,6 @@ void StageView::mouseDown(const juce::MouseEvent &e) {
     if (held < 0)
         return;
     choose(held);
-    p.checkpoint();
     grab = spotOf(held) - e.position;
     for (auto *w : {"pan", "db"})
         p.state.getParameter(p.voiceId(held, w))->beginChangeGesture();
@@ -156,7 +155,7 @@ void StageView::mouseUp(const juce::MouseEvent &) {
 }
 void StageView::mouseDoubleClick(const juce::MouseEvent &e) {
     if (const int v = hit(e.position); v >= 0) {
-        p.checkpoint();
+        const auto step = p.step();
         for (auto *w : {"pan", "db"})
             p.set(p.voiceId(v, w), w[0] == 'p' ? 0.f : -6.f);
     }
