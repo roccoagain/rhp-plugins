@@ -1,7 +1,7 @@
 #include "CurveView.h"
 
 namespace {
-constexpr float axis = 62, ribbon = 22, pad = 9;
+constexpr float axis = 50, ribbon = 22, pad = 9;
 struct Clip {
     std::vector<Point> points;
     double width = 0;
@@ -22,7 +22,7 @@ juce::String lengthName(double q, double barSize) {
 }
 } // namespace
 
-CurveView::CurveView(DeadTimeProcessor &pr, Tools &t, bool v) : p(pr), tools(t), volume(v) { refresh(); }
+CurveView::CurveView(ClutchProcessor &pr, Tools &t, bool v) : p(pr), tools(t), volume(v) { refresh(); }
 
 juce::Rectangle<float> CurveView::plot() const {
     return getLocalBounds().toFloat().withTrimmedLeft(axis).withTrimmedTop(volume ? 0 : ribbon).reduced(pad);
@@ -566,12 +566,12 @@ void CurveView::drawGrid(juce::Graphics &g) const {
 void CurveView::drawWave(juce::Graphics &g) const {
     const auto r = plot();
     const auto &v = p.view();
-    const float w = r.getWidth() / deadtime::columns;
+    const float w = r.getWidth() / clutch::columns;
     float top = 0.02f;
     for (auto &a : volume ? v.before : v.in)
         top = std::max(top, a.load(std::memory_order_relaxed));
     juce::RectangleList<float> back, front;
-    for (int i = 0; i < deadtime::columns; ++i) {
+    for (int i = 0; i < clutch::columns; ++i) {
         const float x = r.getX() + (float)i * w;
         if (volume) {
             const float b = v.before[i] / top * r.getHeight(), a = v.after[i] / top * r.getHeight();

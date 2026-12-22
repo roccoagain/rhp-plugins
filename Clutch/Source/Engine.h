@@ -10,7 +10,7 @@
 // read from the future, so there is no latency. Jumps in a curve are known in advance: the new position fades in just
 // BEFORE the jump, so a drum hit that lands on the jump keeps its full attack. Changes nobody can see coming (a new
 // preset, a seek, an edit while playing) fade just after instead.
-namespace deadtime {
+namespace clutch {
 constexpr int columns = 512;
 
 struct CompiledPattern {
@@ -487,4 +487,4 @@ private:
     float lowsHz = 0;
     std::array<Crossover, 2> lows, highs, dryHighs;
 };
-} // namespace deadtime
+} // namespace clutch

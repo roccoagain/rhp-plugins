@@ -1,19 +1,20 @@
 #include "PluginEditor.h"
 
-static const juce::Rectangle<int> drawBox{16, 54, 872, 672}, adjust{904, 54, 200, 672};
+static const juce::Rectangle<int> drawBox{16, 54, 968, 446}, row{16, 510, 968, 144};
 static const double grids[]{0, 1, 0.5, 0.25, 0.125, 1.0 / 3, 1.0 / 6};
 
-DeadTimeEditor::DeadTimeEditor(DeadTimeProcessor &pr)
-    : Window(pr, 1120, 760), p(pr), timeView(pr, tools, false), volumeView(pr, tools, true),
-      timeOn(pr.state, "time", "On", "Switches the time curve on or off."),
-      volumeOn(pr.state, "volume", "On", "Switches the volume curve on or off."),
+ClutchEditor::ClutchEditor(ClutchProcessor &pr)
+    : Window(pr, 1000, 670), p(pr), timeView(pr, tools, false), volumeView(pr, tools, true),
+      timeOn(pr.state, "time", "Time", "Switches the time curve on or off."),
+      volumeOn(pr.state, "volume", "Volume", "Switches the volume curve on or off."),
       bypass(pr.state, "bypass", "Bypass", "Plays the original sound."),
-      timeSmooth(pr.state, "timefade", "Smooth",
+      timeSmooth(pr.state, "timefade", "Time smooth",
                  "How long jumps take to blend. Short is tight, long is soft. Turn it up if you hear clicks."),
       lows(pr.state, "lows", "Keep lows",
            "Everything below this frequency ignores the time curve, so your sub stays solid."),
-      amount(pr.state, "amount", "Amount", "How much the volume curve does. At 0 % it does nothing."),
-      volumeSmooth(pr.state, "volumefade", "Smooth", "How long volume jumps take. Turn it up if you hear clicks."),
+      amount(pr.state, "amount", "Volume amount", "How much the volume curve does. At 0 % it does nothing."),
+      volumeSmooth(pr.state, "volumefade", "Volume smooth",
+                   "How long volume jumps take. Turn it up if you hear clicks."),
       mix(pr.state, "mix", "Mix", "Blends the original sound back in. Usually best at 100 %."),
       nudge(pr.state, "nudge", "Nudge", "Moves the curves later or earlier. Use it if they feel off the beat.") {
     add({&timeView, &volumeView, &timeSmooth, &lows, &amount, &volumeSmooth, &mix, &nudge});
@@ -25,13 +26,13 @@ DeadTimeEditor::DeadTimeEditor(DeadTimeProcessor &pr)
     tick();
     startTimerHz(40);
 }
-DeadTimeEditor::~DeadTimeEditor() { stopTimer(); }
+ClutchEditor::~ClutchEditor() { stopTimer(); }
 
-void DeadTimeEditor::setUpTop() {
+void ClutchEditor::setUpTop() {
     add({&presetBar});
     auto &b = presetBar;
-    b.folder = DeadTimeProcessor::presetDir();
-    b.extension = "deadtime";
+    b.folder = ClutchProcessor::presetDir();
+    b.extension = "clutch";
     b.newName = "My pattern";
     b.step = [this](int by) { stepPreset(by); };
     b.undo = [this] { p.undo(); };
@@ -42,7 +43,7 @@ void DeadTimeEditor::setUpTop() {
     b.fillMenu = [this](juce::PopupMenu &m) {
         const auto &all = presets::all();
         const auto name = p.pattern().name;
-        auto safe = juce::Component::SafePointer<DeadTimeEditor>(this);
+        auto safe = juce::Component::SafePointer<ClutchEditor>(this);
         m.addItem("Flat: start from nothing", true, name == "Flat", [safe] {
             if (safe) {
                 safe->p.checkpoint();
@@ -69,7 +70,7 @@ void DeadTimeEditor::setUpTop() {
     help(b.next, "The next preset. Keep clicking to try them all while the song plays.");
     help(b.saveBtn, "Saves both curves as your own preset. It shows up at the bottom of the preset menu.");
 }
-void DeadTimeEditor::setUpTools() {
+void ClutchEditor::setUpTools() {
     const char *modeHelp[]{"Add, move and bend points.",
                            "Paint flat steps, one per grid square. Good for stutters and gates.",
                            "Select a part of a curve to copy, flip or repeat."};
@@ -118,13 +119,13 @@ void DeadTimeEditor::setUpTools() {
         body.addAndMakeVisible(box);
         view->onFocus = [this, view] { focus(*view); };
     }
-    depth.addItem("Near", 1);
-    depth.addItem("Far", 2);
+    depth.addItem("Near view", 1);
+    depth.addItem("Far view", 2);
     depth.onChange = [this] { timeView.setDepth(depth.getSelectedId()); };
     help(depth, "How far back the picture reaches. Far shows twice as much, for long reverses.");
     body.addAndMakeVisible(depth);
 }
-void DeadTimeEditor::focus(CurveView &v) {
+void ClutchEditor::focus(CurveView &v) {
     auto &other = &v == &timeView ? volumeView : timeView;
     v.focused = true;
     if (other.focused) {
@@ -134,14 +135,14 @@ void DeadTimeEditor::focus(CurveView &v) {
 }
 
 // Presets
-void DeadTimeEditor::load(int i) {
+void ClutchEditor::load(int i) {
     const auto &all = presets::all();
     if (i < 0 || i >= (int)all.size())
         return;
     p.checkpoint();
     p.setPattern(all[(size_t)i].pattern);
 }
-void DeadTimeEditor::stepPreset(int by) {
+void ClutchEditor::stepPreset(int by) {
     const auto &all = presets::all();
     const auto name = p.pattern().name;
     int at = by > 0 ? -1 : 0;
@@ -151,11 +152,12 @@ void DeadTimeEditor::stepPreset(int by) {
     load((at + by + (int)all.size()) % (int)all.size());
 }
 // Layout and painting
-void DeadTimeEditor::layout() {
-    presetBar.setBounds(172, 12, 526, 30);
+void ClutchEditor::layout() {
+    presetBar.setBounds(128, 12, 480, 30);
+    bypass.setBounds(W - 90, 12, 74, 30);
 
     int x = drawBox.getX() + 10;
-    const int y = 92;
+    const int y = 64;
     const int widths[]{66, 100, 62};
     for (int i = 0; i < 3; ++i) {
         modes[i].setBounds(x, y, widths[i], 28);
@@ -169,65 +171,36 @@ void DeadTimeEditor::layout() {
         actions[i].setBounds(x, y, w, 28);
         x -= 4;
     }
-    timeLength.setBounds(drawBox.getRight() - 112, 130, 102, 26);
-    depth.setBounds(drawBox.getRight() - 254, 130, 80, 26);
-    timeView.setBounds(drawBox.getX() + 4, 160, drawBox.getWidth() - 14, 316);
-    volumeLength.setBounds(drawBox.getRight() - 112, 486, 102, 26);
-    volumeView.setBounds(drawBox.getX() + 4, 516, drawBox.getWidth() - 14, 204);
+    // Each curve has its switch and menus on its left, level with the top of its frame.
+    const int left = drawBox.getX() + 10, wide = 108, curveX = left + wide + 2,
+              curveW = drawBox.getRight() - 10 - curveX;
+    timeView.setBounds(curveX, 98, curveW, 238);
+    timeOn.setBounds(left, 120, wide, 30);
+    timeLength.setBounds(left, 156, wide, 28);
+    depth.setBounds(left, 190, wide, 28);
+    volumeView.setBounds(curveX, 344, curveW, 148);
+    volumeOn.setBounds(left, 344, wide, 30);
+    volumeLength.setBounds(left, 380, wide, 28);
 
-    const int kx = adjust.getX() + 6, kw = 92;
-    auto section = [&](int top, juce::Button &on, ui::Knob &a, ui::Knob &b) {
-        on.setBounds(adjust.getRight() - 72, top, 62, 26);
-        a.setBounds(kx, top + 38, kw, 138);
-        b.setBounds(kx + kw + 4, top + 38, kw, 138);
-    };
-    section(96, timeOn, timeSmooth, lows);
-    section(310, volumeOn, amount, volumeSmooth);
-    section(524, bypass, mix, nudge);
+    ui::Knob *const knobs[]{&lows, &timeSmooth, &volumeSmooth, &amount, &mix, &nudge};
+    const int n = (int)std::size(knobs), kw = 96, kh = 126;
+    const float gap = (float)(row.getWidth() - n * kw) / (float)(n + 1);
+    for (int i = 0; i < n; ++i)
+        knobs[i]->setBounds(row.getX() + juce::roundToInt(gap + (float)i * (gap + (float)kw)),
+                            row.getCentreY() - kh / 2, kw, kh);
 }
-void DeadTimeEditor::draw(juce::Graphics &g) {
-    using J = juce::Justification;
-    auto text = [&](const juce::String &s, int x, int y, int w, int h, float size, juce::Colour k, bool bold = false,
-                    J j = J::centredLeft) {
-        g.setColour(k);
-        g.setFont(Look::text(size, bold));
-        g.drawText(s, x, y, w, h, j, true);
-    };
+void ClutchEditor::draw(juce::Graphics &g) {
     g.setColour(col::text);
     g.setFont(Look::figures(25));
-    g.drawText("Dead Time", 18, 10, 150, 34, J::left);
-    g.setColour(col::dim);
-    g.setFont(Look::text(14));
-    g.drawFittedText(p.pattern().note, {716, 8, W - 732, 38}, J::centredLeft, 2, 1.f);
-
-    for (auto &r : {drawBox, adjust})
+    g.drawText("Clutch", 18, 10, 106, 34, juce::Justification::left);
+    for (auto &r : {drawBox, row})
         ::draw::panel(g, r.toFloat());
-    text("Draw", drawBox.getX() + 10, 62, 80, 24, 17, col::text, true);
-    text("Adjust", adjust.getX() + 10, 62, 180, 24, 17, col::text, true);
-    text("Click to add a point. Drag a line to bend it. Double-click a point to delete it.", drawBox.getX() + 70, 62,
-         700, 24, 14, col::dim);
-    text("Time", drawBox.getX() + 10, 130, 60, 26, 16, col::text, true);
-    text("How far back to play from", drawBox.getX() + 66, 130, 260, 26, 13, col::dim);
-    text("Volume", drawBox.getX() + 10, 486, 80, 26, 16, col::text, true);
-    text("How loud it is", drawBox.getX() + 84, 486, 260, 26, 13, col::dim);
-    text("Length", timeLength.getX() - 62, 130, 56, 26, 13, col::dim, false, J::centredRight);
-    text("Length", volumeLength.getX() - 62, 486, 56, 26, 13, col::dim, false, J::centredRight);
-    text("View", depth.getX() - 52, 130, 46, 26, 13, col::dim, false, J::centredRight);
-    int n = 0;
-    for (auto *s : {"Time", "Volume", "Output"}) {
-        const int top = 96 + 214 * n++;
-        text(s, adjust.getX() + 12, top, 100, 26, 16, col::text, true);
-        if (n > 1) {
-            g.setColour(col::rule);
-            g.fillRect(adjust.getX() + 10, top - 14, adjust.getWidth() - 20, 1);
-        }
-    }
-    text(helpText, 18, 731, W - 240, 22, 14, col::dim);
-    const bool playing = p.view().playing;
-    text(playing ? juce::String(p.view().bpm.load(), 1) + " bpm" : juce::String("Stopped"), W - 216, 731, 198, 22, 14,
-         playing ? col::ion : col::dim, false, J::centredRight);
+    // Only when something needs saying, such as a preset that would not open.
+    g.setColour(col::dim);
+    g.setFont(Look::text(13));
+    g.drawFittedText(message(), {620, 8, 280, 38}, juce::Justification::centredLeft, 2, 0.8f);
 }
-void DeadTimeEditor::tick() {
+void ClutchEditor::tick() {
     timeView.refresh();
     volumeView.refresh();
     const auto s = p.pattern();
@@ -243,14 +216,5 @@ void DeadTimeEditor::tick() {
         depth.setSelectedId(timeView.depth(), juce::dontSendNotification);
     depth.setItemEnabled(1, s.time.highest() <= 1.0001);
 
-    auto h = message();
-    if (h.isEmpty())
-        h = helpUnderMouse();
-    if (h.isEmpty())
-        h = p.view().playing
-                ? "Choose a preset at the top, draw on the curves, then adjust. Point at anything to see what it does."
-                : "Press play in your DAW: the curves follow the song. While it is stopped, sound passes through "
-                  "unchanged.";
-    helpText = h;
     body.repaint();
 }

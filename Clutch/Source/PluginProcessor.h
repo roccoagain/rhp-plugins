@@ -1,18 +1,18 @@
 #pragma once
 #include "Pattern.h"
 
-class DeadTimeProcessor : public rhp::WithUndo<Pattern> {
+class ClutchProcessor : public rhp::WithUndo<Pattern> {
 public:
-    DeadTimeProcessor();
+    ClutchProcessor();
     void prepareToPlay(double, int) override;
     void reset() override;
     void processBlock(juce::AudioBuffer<float> &, juce::MidiBuffer &) override;
     juce::AudioProcessorEditor *createEditor() override;
     double getTailLengthSeconds() const override {
-        return deadtime::Engine::historySeconds();
+        return clutch::Engine::historySeconds();
     } // a curve can play old sound after the input ends
 
-    const deadtime::Engine::View &view() const { return engine.view; }
+    const clutch::Engine::View &view() const { return engine.view; }
 
     // The pattern that plays. Change it from the message thread only.
     Pattern pattern() const;
@@ -32,12 +32,12 @@ protected:
 private:
     bool store(const Pattern &);
 
-    deadtime::Engine engine;
+    clutch::Engine engine;
     mutable juce::CriticalSection lock; // guards current, never taken by the audio thread
     Pattern current;
     juce::SpinLock mailLock; // hands the compiled pattern to the audio thread
-    deadtime::CompiledPattern mail;
+    clutch::CompiledPattern mail;
     std::atomic<bool> waiting{false};
     std::atomic<float> *pTime, *pVolume, *pTimeFade, *pVolumeFade, *pAmount, *pLows, *pMix, *pNudge, *pBypass;
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DeadTimeProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ClutchProcessor)
 };

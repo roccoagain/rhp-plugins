@@ -77,7 +77,7 @@ struct Time {
         const double extra = ((d + y) / d - 0.8) / 0.5;
         path(d, 12, [extra](double u) {
             const double s = std::sin(u * juce::MathConstants<double>::pi);
-            return deadtime::ease(u / 0.4) + extra * s * s;
+            return clutch::ease(u / 0.4) + extra * s * s;
         });
         pts.back().y = y = 0;
         return *this;

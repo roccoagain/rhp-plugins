@@ -18,7 +18,8 @@ static rhp::Params params() {
     return l;
 }
 
-DeadTimeProcessor::DeadTimeProcessor() : WithUndo("Dead Time", "DEADTIME", params()) {
+// DEADTIME names the state in saved projects, from when the plugin was called that, so it stays.
+ClutchProcessor::ClutchProcessor() : WithUndo("Clutch", "DEADTIME", params()) {
     pTime = raw("time");
     pVolume = raw("volume");
     pTimeFade = raw("timefade");
@@ -30,10 +31,10 @@ DeadTimeProcessor::DeadTimeProcessor() : WithUndo("Dead Time", "DEADTIME", param
     pBypass = raw("bypass");
     store({});
 }
-void DeadTimeProcessor::prepareToPlay(double rate, int) { engine.prepare(rate); }
-void DeadTimeProcessor::reset() { engine.reset(); }
+void ClutchProcessor::prepareToPlay(double rate, int) { engine.prepare(rate); }
+void ClutchProcessor::reset() { engine.reset(); }
 
-void DeadTimeProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &) {
+void ClutchProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &) {
     juce::ScopedNoDenormals noDenormals;
     if (waiting.load(std::memory_order_acquire))
         if (const juce::SpinLock::ScopedTryLockType l(mailLock); l.isLocked()) {
@@ -41,7 +42,7 @@ void DeadTimeProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mid
             waiting = false;
         }
 
-    deadtime::Transport t;
+    clutch::Transport t;
     if (auto *head = getPlayHead())
         if (const auto p = head->getPosition()) {
             t.bpm = juce::jlimit(10.0, 999.0, p->getBpm().orFallback(120.0));
@@ -51,7 +52,7 @@ void DeadTimeProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mid
             t.barStart = p->getPpqPositionOfLastBarStart().orFallback(0.0);
             t.playing = p->getIsPlaying() && p->getPpqPosition().hasValue();
         }
-    deadtime::Settings s;
+    clutch::Settings s;
     s.timeOn = *pTime > 0.5f;
     s.volumeOn = *pVolume > 0.5f;
     s.bypass = *pBypass > 0.5f;
@@ -66,11 +67,11 @@ void DeadTimeProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mid
 }
 
 // The pattern
-Pattern DeadTimeProcessor::pattern() const {
+Pattern ClutchProcessor::pattern() const {
     const juce::ScopedLock l(lock);
     return current;
 }
-bool DeadTimeProcessor::store(const Pattern &p) {
+bool ClutchProcessor::store(const Pattern &p) {
     {
         const juce::ScopedLock l(lock);
         if (current == p && revision > 0)
@@ -86,26 +87,26 @@ bool DeadTimeProcessor::store(const Pattern &p) {
     ++revision;
     return true;
 }
-void DeadTimeProcessor::setPattern(const Pattern &p) {
+void ClutchProcessor::setPattern(const Pattern &p) {
     if (store(p))
         updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
 } // so the DAW knows there is something to save
 // Saving
-void DeadTimeProcessor::saveMore(juce::ValueTree &t) {
+void ClutchProcessor::saveMore(juce::ValueTree &t) {
     t.removeChild(t.getChildWithName("PATTERN"), nullptr);
     t.appendChild(pattern().save(), nullptr);
 }
-void DeadTimeProcessor::loadMore(juce::ValueTree &t, int) {
+void ClutchProcessor::loadMore(juce::ValueTree &t, int) {
     if (const auto p = t.getChildWithName("PATTERN"); p.isValid()) {
         store(Pattern::load(p));
         t.removeChild(p, nullptr);
     }
 }
-juce::File DeadTimeProcessor::presetDir() {
+juce::File ClutchProcessor::presetDir() {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-        .getChildFile("Application Support/Dead Time/Presets");
+        .getChildFile("Application Support/Clutch/Presets");
 }
-bool DeadTimeProcessor::savePreset(const juce::File &f) {
+bool ClutchProcessor::savePreset(const juce::File &f) {
     f.getParentDirectory().createDirectory();
     auto p = pattern();
     p.name = f.getFileNameWithoutExtension();
@@ -117,7 +118,7 @@ bool DeadTimeProcessor::savePreset(const juce::File &f) {
     setPattern(p);
     return true;
 }
-bool DeadTimeProcessor::loadPreset(const juce::File &f) {
+bool ClutchProcessor::loadPreset(const juce::File &f) {
     const auto x = juce::parseXML(f);
     if (!x)
         return false;
@@ -129,5 +130,5 @@ bool DeadTimeProcessor::loadPreset(const juce::File &f) {
     return true;
 }
 
-juce::AudioProcessorEditor *DeadTimeProcessor::createEditor() { return new DeadTimeEditor(*this); }
-juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new DeadTimeProcessor(); }
+juce::AudioProcessorEditor *ClutchProcessor::createEditor() { return new ClutchEditor(*this); }
+juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new ClutchProcessor(); }

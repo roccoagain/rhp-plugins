@@ -1,6 +1,6 @@
 # Plugins
 
-Audio plugins built with JUCE (`JUCE/`, shared by all of them), each in its own folder: `Damper/`, `DeadTime/`, `Descant/`, `Flint/`, `KeyDetector/`, `PitchEditor/`, `Telemetry/`.
+Audio plugins built with JUCE (`JUCE/`, shared by all of them), each in its own folder: `Clutch/`, `Damper/`, `Descant/`, `Flint/`, `KeyDetector/`, `PitchEditor/`, `Telemetry/`.
 This folder is one git repo. JUCE is a submodule pinned to a release: after cloning, run `git submodule update --init`, and don't edit it.
 Each plugin may have its own CLAUDE.md with more rules. AU on Apple Silicon is enough unless a plugin says otherwise.
 
@@ -22,7 +22,7 @@ Use these instead of writing new hosts, signals, meters or picture code inside a
   - `./render.sh sweep song.wav`: the same for every preset, with `Summary.txt`.
   - `./render.sh compare mine.wav reference.wav`: the same report and picture for two existing files.
   - `./render.sh params` / `presets`: what you can set. Inputs can also be `demo:music`, `demo:beat`, `demo:sweep`, `demo:noise` or `demo:voice`.
-  - Presets need `Tests/KitHooks.h` in the plugin. With a `PresetProcessor` that is two includes (see Damper); otherwise define `kit::hooks::presets()` and `kit::hooks::loadPreset (proc, name)` (see Dead Time).
+  - Presets need `Tests/KitHooks.h` in the plugin. With a `PresetProcessor` that is two includes (see Damper); otherwise define `kit::hooks::presets()` and `kit::hooks::loadPreset (proc, name)` (see Clutch).
 
 ## Shared look: `Common/UI/`
 Every plugin draws itself with this, so one edit changes them all. Don't copy it into a plugin, and don't write colours, font names or shared line widths in a plugin: use `col::`, `theme::` and `Look::`.
@@ -30,16 +30,33 @@ Every plugin draws itself with this, so one edit changes them all. Don't copy it
 - `Theme.h`: everything to tweak: colours (`col::ion` is the accent), text sizes, corner style (`square`, `round`, `cut`), panel and button shading, the glow, line widths, knob ticks, sliders. Fonts are in `Fonts/`.
 - `Look.h`: draws standard JUCE knobs, sliders, buttons and menus. `Look::text (size, bold)` for words, `Look::figures (size)` for numbers and titles. `draw::` has `panel` (holds a group), `key` (raised: something to press, lit when on), `well` (sunken: holds a value), `node` (a numbered square to drag), `box` (the bare shape), `glow`, `segments`, `countdown`, `put`.
 - `Dial.h`: the round loudness display (`draw::levelDial`), its ticks and rings, and bass/mid/high waveform colours (`bandColour`, `fillWave`). Used by Telemetry.
-- `Widgets.h`: ready-made parts. `ui::Window` (design-size window that scales: put children in with `add`, override `layout()` and `draw()`, call `open()` last), `ui::Knob` (kinds: normal, main, quiet; can show part of a range or flip it, and run code around a drag), `ui::Switch`, `ui::Menu`, `ui::Choice` (a choice as buttons), `ui::Control` (picks one of those to suit the parameter), `ui::PresetBar` (`addButton` for extras), and `help (component, "text")`, which screen readers also read, with `helpUnderMouse()` for windows that have a help line (Damper has none). `Damper/Source/PluginEditor.cpp` is the example to copy.
+- `Widgets.h`: ready-made parts. `ui::Window` (design-size window that scales: put children in with `add`, override `layout()` and `draw()`, call `open()` last), `ui::Knob` (kinds: normal, main, quiet; can show part of a range or flip it, and run code around a drag), `ui::Switch`, `ui::Menu`, `ui::Choice` (a choice as buttons), `ui::Control` (picks one of those to suit the parameter), `ui::PresetBar` (`addButton` for extras), and `help (component, "text")`, which screen readers also read, with `helpUnderMouse()` for windows that have a help line (Damper and Clutch have none). `Damper/Source/PluginEditor.cpp` is the example to copy.
 - After a change here: `Common/scripts/preview_all.sh` rebuilds every plugin and pictures them all in `Common/Previews/`. To get it into the DAW, `Common/scripts/install_all.sh` (only when the user approves).
 - If something should look different in one plugin only, draw it in that plugin. If two plugins want it, move it here.
 - In window tests, check colours with `like (col::ion)` and `onlyAccent (col::ion)`, not fixed values, so they survive a new theme.
+
+## How the user likes a window
+Settled with them on Damper and Clutch (December 2026): copy those two. The other plugins still have the older, wordier layout; ask before redoing one.
+
+- It should be clear without explanations. No hint lines, preset descriptions, section titles ("How much", "Adjust"), help line, or small readouts such as delay or tempo. Labels on controls, values and graph scales stay.
+- If a control is unclear without its section title, give it a fuller name ("Time smooth", not two knobs called "Smooth"). Use the name the DAW shows.
+- Knobs go in one evenly spaced row along the bottom, in one panel, not a box per group. Related knobs sit next to each other.
+- If one knob matters most, make it bigger and put it first (Depth in Damper). Otherwise keep them the same size.
+- Buttons go beside the knobs or graph they belong to, never under some knobs only: that leaves uneven gaps. Buttons for the whole plugin (Bypass, Hear cuts, No latency) go at the top right.
+- A lit button can be the label and the on/off switch in one (Time and Volume in Clutch). The colour change is enough to show it is on: no bar or lamp as well.
+- Compact: no empty strips, the same margin on all sides, and graphs only as tall as they need to be.
+- Presets are chosen in one place, the strip at the top. No second list of them anywhere.
+- Controls that are rarely used can leave the window and stay as parameters, so songs and automation keep working (the tilts in Damper).
+- Messages show only when something needs saying ("No sidechain connected"), briefly worded, in the gap at the top after Redo. Anything that listens for a set time shows a countdown.
+- Pink accent, dark background, all four corners rounded (no cut corners).
+- Names: one short, real word that hints at the job, preferably a mechanical part (Damper, Clutch). Plain names suit utilities (Key Detector). Search for other plugins with the name first.
+- Show a picture after every change to a window, before committing or installing.
 
 ## Shared processor code: `Common/Plugin/`
 `namespace rhp`. Derive a processor from the first of these that is enough:
 - `Basic`: no settings, nothing saved (Telemetry, Key Detector).
 - `Processor`: parameters, saved with a version number. `saveMore` / `loadMore` for anything else (Flint).
-- `WithUndo<Document>`: undo over the parameters and one more thing, such as a drawn curve (Dead Time).
+- `WithUndo<Document>`: undo over the parameters and one more thing, such as a drawn curve (Clutch).
 - `PresetProcessor`: presets that are parameter values (Damper, Descant). `connect (presetBar, p, say)` in `PresetMenu.h` does the strip in the window.
 
 Controls make undo steps by themselves. Write `const auto both = p.step();` around code that sets several parameters, and call `checkpoint()` before changing the document. `Params.h` builds the parameter list.
@@ -60,6 +77,6 @@ Header-only, `namespace dsp`, for use inside plugins: `Loudness` (BS.1770 moment
 - Keep output inside the plugin folder: `Previews/` for UI pictures, `Renders/` for render output, `build/tmp/` for scratch. Git ignores all of these.
 
 ## Starting a new plugin
-1. Copy `CMakeLists.txt` from the closest existing plugin and change the names, the sources and `CODE` (taken: Bktk, Blst, Dplr, Dscn, Tlmy, Kydt, Ptch). Every plugin is by Right Half-Plane, the user's company, which `rhp_plugin` fills in. Damper (once Balm), Dead Time and Flint keep their older manufacturer codes (`MAKER`), because saved projects find them by those. Derive the processor from `Common/Plugin/`, and build the window from `ui::Window` and the other parts in `Common/UI/Widgets.h`.
+1. Copy `CMakeLists.txt` from the closest existing plugin and change the names, the sources and `CODE` (taken: Bktk, Blst, Dplr, Dscn, Tlmy, Kydt, Ptch). Every plugin is by Right Half-Plane, the user's company, which `rhp_plugin` fills in. Damper (once Balm), Clutch (once Dead Time) and Flint keep their older manufacturer codes (`MAKER`), because saved projects find them by those. Derive the processor from `Common/Plugin/`, and build the window from `ui::Window` and the other parts in `Common/UI/Widgets.h`.
 2. Copy the four wrapper scripts (`install.sh`, `run_tests.sh`, `snapshot.sh`, `render.sh`) and change the folder's target name in each.
 3. In `Tests/Main.cpp`, start with `#include "PluginProcessor.h"`, `#include "Kit.h"`, `using namespace kit;`, a `Host<YourProcessor>`, and a `snapshot` command that saves the window with audio playing. Add `Tests/KitHooks.h` once there are presets, and a `saved` section with `Saved.h` once anything is saved.

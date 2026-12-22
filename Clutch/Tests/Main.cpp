@@ -10,7 +10,7 @@ static Share share; // "presets 1/4" checks every fourth preset, starting at the
 static bool mine(int i) { return share.mine(i); }
 constexpr double fs = 48000;
 
-struct Rig : Host<DeadTimeProcessor> {
+struct Rig : Host<ClutchProcessor> {
     explicit Rig(double r = fs, double bpm = 120) : Host(r, 4096, false) {
         head.bpm = bpm;
         prepare();
@@ -363,7 +363,7 @@ static void engine() {
     {
         Buf b(1, 48000);
         b.clear();
-        DeadTimeProcessor p;
+        ClutchProcessor p;
         juce::AudioProcessor::BusesLayout l;
         l.inputBuses.add(juce::AudioChannelSet::mono());
         l.outputBuses.add(juce::AudioChannelSet::mono());
@@ -538,7 +538,7 @@ static void plugin() {
         dir.createDirectory();
         Rig a;
         a.use(preset("Boomerang"));
-        const auto one = dir.getChildFile("One.deadtime");
+        const auto one = dir.getChildFile("One.clutch");
         bool ok = a.p.savePreset(one) && a.p.pattern().name == "One";
         Rig b;
         ok &= b.p.loadPreset(one) && b.p.pattern().name == "One" && b.p.pattern().time == preset("Boomerang").time;
@@ -548,10 +548,20 @@ static void plugin() {
     }
     Rig r;
     std::unique_ptr<juce::AudioProcessorEditor> base(r.p.createEditor());
-    auto &ed = dynamic_cast<DeadTimeEditor &>(*base);
+    auto &ed = dynamic_cast<ClutchEditor &>(*base);
     auto &t = ed.curveForTest(false);
     auto &v = ed.curveForTest(true);
     ed.tick();
+    {
+        bool ok = true;
+        auto &body = *t.getParentComponent();
+        for (auto *c : body.getChildren()) {
+            ok &= body.getLocalBounds().contains(c->getBounds()) && !c->getBounds().isEmpty();
+            for (auto *d : body.getChildren())
+                ok &= c == d || !c->getBounds().intersects(d->getBounds());
+        }
+        check(ok, "every control is inside the window, and none overlap");
+    }
     auto points = [&](bool vol) {
         const auto q = r.p.pattern();
         return vol ? q.volume.points : q.time.points;
@@ -677,8 +687,8 @@ static void cpu() {
     }
 }
 
-static Saved<DeadTimeProcessor> savedProjects() {
-    using P = DeadTimeProcessor;
+static Saved<ClutchProcessor> savedProjects() {
+    using P = ClutchProcessor;
     Saved<P> s;
     s.examples["changed"] = [](P &p) {
         scramble(p);
@@ -714,8 +724,8 @@ int main(int argc, char **argv) {
         std::unique_ptr<juce::AudioProcessorEditor> ed(r.p.createEditor());
         auto b = beat(12.2, 140);
         r.run(b, 400);
-        dynamic_cast<DeadTimeEditor &>(*ed).tick();
-        std::cout << savePng(snapshot(*ed), dir.getChildFile("Dead Time - " + name.replaceCharacter('/', '-') + ".png"))
+        dynamic_cast<ClutchEditor &>(*ed).tick();
+        std::cout << savePng(snapshot(*ed), dir.getChildFile("Clutch - " + name.replaceCharacter('/', '-') + ".png"))
                          .getFullPathName()
                   << "\n";
         return fails;

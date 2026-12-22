@@ -11,7 +11,7 @@ struct Tools {
 // One curve you can draw on, over the waveform it is shaping.
 class CurveView : public juce::Component {
 public:
-    CurveView(DeadTimeProcessor &, Tools &, bool isVolume);
+    CurveView(ClutchProcessor &, Tools &, bool isVolume);
     void refresh(); // call on a timer
     void paint(juce::Graphics &) override;
     void mouseMove(const juce::MouseEvent &) override;
@@ -101,7 +101,7 @@ private:
     void drawCurve(juce::Graphics &) const;
     void drawLabels(juce::Graphics &) const;
 
-    DeadTimeProcessor &p;
+    ClutchProcessor &p;
     Tools &tools;
     const bool volume;
     Pattern pattern;

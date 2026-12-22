@@ -1,5 +1,5 @@
 #pragma once
-// Lets Common/Kit/Render.cpp list and load Dead Time's built-in presets.
+// Lets Common/Kit/Render.cpp list and load Clutch's built-in presets.
 #include "PluginProcessor.h"
 
 namespace kit::hooks {
@@ -10,7 +10,7 @@ inline juce::StringArray presets() {
     return n;
 }
 inline bool loadPreset(juce::AudioProcessor &proc, const juce::String &name) {
-    auto *dt = dynamic_cast<DeadTimeProcessor *>(&proc);
+    auto *dt = dynamic_cast<ClutchProcessor *>(&proc);
     if (dt == nullptr)
         return false;
     for (auto &p : ::presets::all())
