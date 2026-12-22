@@ -70,10 +70,8 @@ public:
     void checkpoint() {
         if (inStep > 0)
             return;
-        undos.push_back(now());
+        remember();
         redos.clear();
-        if (undos.size() > 100)
-            undos.erase(undos.begin());
     }
     // While the result is alive, every change belongs to one step. fresh = false adds to the step before.
     class Step {
@@ -107,6 +105,11 @@ private:
         Document document;
         bool operator==(const Moment &o) const { return values == o.values && document == o.document; }
     };
+    void remember() {
+        undos.push_back(now());
+        if (undos.size() > 100)
+            undos.erase(undos.begin());
+    }
     bool undoes(const juce::AudioProcessorParameter *q) const {
         auto *r = dynamic_cast<const juce::RangedAudioParameter *>(q);
         return r != nullptr && !notUndone.contains(r->getParameterID());
@@ -124,17 +127,24 @@ private:
         if (from.empty())
             return;
         to.push_back(here);
-        const auto &there = from.back();
+        const auto there = from.back();
         for (int i = 0; i < getParameters().size(); ++i)
             if (auto *q = getParameters()[i]; undoes(q) && !juce::exactlyEqual(q->getValue(), there.values[(size_t)i]))
                 q->setValueNotifyingHost(there.values[(size_t)i]);
         setDocument(there.document);
-        from.pop_back();
+        while (!from.empty() && from.back() == there)
+            from.pop_back(); // moving two parameters at once leaves the same moment twice
     }
     void parameterValueChanged(int, float) override {}
     void parameterGestureChanged(int index, bool starting) override {
-        if (starting && juce::MessageManager::existsAndIsCurrentThread() && undoes(getParameters()[index]))
-            checkpoint();
+        if (inStep > 0 || !juce::MessageManager::existsAndIsCurrentThread() || !undoes(getParameters()[index]))
+            return;
+        if (starting)
+            remember();
+        else if (!undos.empty() && undos.back() == now())
+            undos.pop_back(); // only touched, not changed: not a step, and Redo still works
+        else
+            redos.clear();
     }
     std::vector<Moment> undos, redos;
     int inStep = 0;
