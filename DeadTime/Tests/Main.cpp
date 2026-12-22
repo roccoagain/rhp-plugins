@@ -3,6 +3,7 @@
 #include <iostream>
 
 #include "Kit.h"
+#include "Saved.h"
 using namespace kit;
 
 static Share share; // "presets 1/4" checks every fourth preset, starting at the second
@@ -668,9 +669,35 @@ static void cpu() {
     }
 }
 
+static Saved<DeadTimeProcessor> savedProjects() {
+    using P = DeadTimeProcessor;
+    Saved<P> s;
+    s.examples["changed"] = [](P &p) {
+        scramble(p);
+        auto drawn = preset("Seasick Tape");
+        drawn.name = "Mine";
+        drawn.edited = true;
+        drawn.volume = preset("Glitch Bar A").volume;
+        drawn.volumeBars = 0.5;
+        p.setPattern(drawn);
+    };
+    s.examples["preset"] = [](P &p) { p.setPattern(preset("Broken CD")); };
+    s.more = [](P &p) {
+        juce::StringArray lines;
+        const auto t = p.pattern().save();
+        for (int i = 0; i < t.getNumProperties(); ++i)
+            lines.add("pattern." + t.getPropertyName(i) + " " + t.getProperty(t.getPropertyName(i)).toString());
+        return lines;
+    };
+    return s;
+}
+static void saved() { savedProjects().test(); }
+
 int main(int argc, char **argv) {
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::String what = argc > 1 ? argv[1] : "all";
+    if (what == "save") // save <version>: see Common/Kit/Saved.h
+        return savedProjects().write(argc > 2 ? argv[2] : "");
     if (what == "snapshot") { // snapshot <folder> <preset>: a picture of the window with the demo beat playing
         const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(DEADTIME_DIR) + "/Previews");
         const juce::String name = argc > 3 ? argv[3] : "Glitch Bar A";
@@ -693,6 +720,7 @@ int main(int argc, char **argv) {
                         {"presets", presetChecks},
                         {"sound", presetSound},
                         {"plugin", plugin},
+                        {"saved", saved},
                         {"cpu", cpu}})
         if (what == "all" || what == n)
             f();

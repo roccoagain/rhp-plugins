@@ -1,6 +1,7 @@
-// Offline checks against the real processor. Pass a path to also save a picture of the window.
+// Offline checks against the real processor. The window section leaves its pictures in build/tmp.
 #include "Kit.h"
 #include "PluginEditor.h"
+#include "Saved.h"
 using namespace kit;
 
 struct Rig : Host<FlintProcessor> {
@@ -16,29 +17,9 @@ struct Rig : Host<FlintProcessor> {
     }
 };
 
-int main(int argc, char **argv) {
-    juce::ScopedJuceInitialiser_GUI gui;
-    if (argc > 2 &&
-        juce::String(argv[1]) == "snapshot") { // snapshot <folder>: a picture of the window with a demo groove playing
-        Rig r(48000, {{"attack", 46}, {"sustain", -27}});
-        std::unique_ptr<juce::AudioProcessorEditor> e(r.p.createEditor());
-        pump(0.1);
-        const auto groove = make(48000, 3.5, 2, [](double t, int c) {
-            return (c ? 0.27f : 0.33f) * hits(t, 0.07, 120) + (c ? 0.2f : 0.15f) * hits(t + 0.25, 0.04, 3000);
-        });
-        for (int i = 0; i + 24000 <= groove.getNumSamples(); i += 24000) {
-            Buf part(2, 24000);
-            for (int c = 0; c < 2; ++c)
-                part.copyFrom(c, 0, groove, c, i, 24000);
-            r.process(part);
-            pump(0.04);
-        }
-        std::cout
-            << savePng(snapshot(*e), juce::File(juce::String(argv[2])).getChildFile("Flint.png")).getFullPathName()
-            << "\n";
-        return 0;
-    }
-    const auto drum = make(48000, 2, 2, [](double t, int) { return 0.1f * hits(t); });
+static const Buf drum = make(48000, 2, 2, [](double t, int) { return 0.1f * hits(t); });
+
+static void sound() {
     {
         section("Neutral");
         Rig r;
@@ -190,70 +171,111 @@ int main(int argc, char **argv) {
         Rig c;
         c.p.setStateInformation(mb.getData(), (int)mb.getSize());
         check(std::abs(*c.p.state.getRawParameterValue("attack") - 70) < 0.01f, "state survives saving");
-        Rig cpu(48000, {{"attack", 70}, {"sustain", 50}, {"emphasis", 2}});
-        const double pc = cpuPercent(60, [&] {
-            for (int i = 0; i < 30; ++i)
-                cpu.process(drum);
-        });
-        check(pc < 1, "CPU: " + juce::String(pc, 3) + " % of one core at 48 kHz");
     }
-    if (argc > 1) {
-        section("Window");
+}
+
+static void window() {
+    section("Window");
+    Rig r(48000, {{"attack", 46}, {"sustain", -27}});
+    std::unique_ptr<juce::AudioProcessorEditor> e(r.p.createEditor());
+    auto snap = [&] { return snapshot(*e); };
+    auto save = [&](const juce::Image &img, const juce::String &tag) {
+        const auto f = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/window.png");
+        savePng(img, f.getSiblingFile(f.getFileNameWithoutExtension() + tag + ".png"));
+    };
+    auto count = [](const juce::Image &i, juce::Rectangle<int> a, auto test) { return countPixels(i, a, test); };
+    auto cyan = like(col::ion);
+    const juce::Rectangle<int> wave(200, 110, 1200, 290), attackUp(212, 410, 1170, 38), sustainDown(212, 556, 1170, 38),
+        lit(1180, 20, 170, 60);
+    pump(0.1);
+    const auto idle = snap();
+    save(idle, "-idle");
+    check(count(idle, wave, cyan) == 0, "nothing moving: no cyan in the view");
+    auto groove = make(48000, 3.7, 2, [](double t, int c) {
+        return (c ? 0.27f : 0.33f) * hits(t, 0.07, 120) + (c ? 0.2f : 0.15f) * hits(t + 0.25, 0.04, 3000);
+    });
+    auto feed = [&](const Buf &in) {
+        for (int i = 0; i < in.getNumSamples(); i += 24000) {
+            Buf part(2, std::min(24000, in.getNumSamples() - i));
+            for (int c = 0; c < 2; ++c)
+                part.copyFrom(c, 0, in, c, i, part.getNumSamples());
+            r.process(part);
+            pump(0.04);
+        }
+    };
+    feed(groove);
+    const auto play = snap();
+    save(play, "");
+    check(count(play, wave, cyan) > 200, "view shows what Attack added");
+    check(count(play, attackUp, cyan) > 100 && count(play, sustainDown, cyan) > 100,
+          "attack lane goes up, sustain lane goes down");
+    check(allPixels(play, play.getBounds(), onlyAccent(col::ion)), "black, white and the accent only");
+    auto white = like(col::text, 36);
+    check(count(play, lit, white) == 0, "Clipping is dark below 0 dBFS");
+    groove.applyGain(2.8f);
+    r.set("attack", 80);
+    r.set("sustain", 10);
+    r.set("emphasis", 2);
+    feed(groove);
+    const auto hot = snap();
+    save(hot, "-clipping");
+    check(count(hot, lit, white) > 50, "Clipping lights up");
+    if (auto *em = kit::find<ui::Choice>(*e)) {
+        em->buttons[3]->onClick();
+        check(*r.p.state.getRawParameterValue("emphasis") > 2.5f && em->value() == 3 &&
+                  em->buttons[3]->getToggleState() && !em->buttons[2]->getToggleState(),
+              "Emphasis buttons set the parameter");
+        r.set("emphasis", 1);
+        check(em->value() == 1 && em->buttons[1]->getToggleState(), "and follow it");
+    } else
+        check(false, "Emphasis found");
+    const double took = ms([&] { snap(); });
+    check(took < 16, "full repaint at 2x: " + juce::String(took, 1) + " ms");
+}
+
+static void cpuChecks() {
+    section("CPU");
+    Rig cpu(48000, {{"attack", 70}, {"sustain", 50}, {"emphasis", 2}});
+    const double pc = cpuPercent(60, [&] {
+        for (int i = 0; i < 30; ++i)
+            cpu.process(drum);
+    });
+    check(pc < 1, "CPU: " + juce::String(pc, 3) + " % of one core at 48 kHz");
+}
+
+static Saved<FlintProcessor> savedProjects() {
+    Saved<FlintProcessor> s;
+    s.examples["changed"] = [](FlintProcessor &p) { scramble(p); };
+    return s;
+}
+static void saved() { savedProjects().test(); }
+
+int main(int argc, char **argv) {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const juce::String what = argc > 1 ? argv[1] : "all";
+    if (what == "save") // save <version>: see Common/Kit/Saved.h
+        return savedProjects().write(argc > 2 ? argv[2] : "");
+    if (argc > 2 && what == "snapshot") { // snapshot <folder>: a picture of the window with a demo groove playing
         Rig r(48000, {{"attack", 46}, {"sustain", -27}});
         std::unique_ptr<juce::AudioProcessorEditor> e(r.p.createEditor());
-        auto snap = [&] { return snapshot(*e); };
-        auto save = [&](const juce::Image &img, const juce::String &tag) {
-            const auto f = juce::File::getCurrentWorkingDirectory().getChildFile(argv[1]);
-            savePng(img, f.getSiblingFile(f.getFileNameWithoutExtension() + tag + ".png"));
-        };
-        auto count = [](const juce::Image &i, juce::Rectangle<int> a, auto test) { return countPixels(i, a, test); };
-        auto cyan = like(col::ion);
-        const juce::Rectangle<int> wave(200, 110, 1200, 290), attackUp(212, 410, 1170, 38),
-            sustainDown(212, 556, 1170, 38), lit(1180, 20, 170, 60);
         pump(0.1);
-        const auto idle = snap();
-        save(idle, "-idle");
-        check(count(idle, wave, cyan) == 0, "nothing moving: no cyan in the view");
-        auto groove = make(48000, 3.7, 2, [](double t, int c) {
+        const auto groove = make(48000, 3.5, 2, [](double t, int c) {
             return (c ? 0.27f : 0.33f) * hits(t, 0.07, 120) + (c ? 0.2f : 0.15f) * hits(t + 0.25, 0.04, 3000);
         });
-        auto feed = [&](const Buf &in) {
-            for (int i = 0; i < in.getNumSamples(); i += 24000) {
-                Buf part(2, std::min(24000, in.getNumSamples() - i));
-                for (int c = 0; c < 2; ++c)
-                    part.copyFrom(c, 0, in, c, i, part.getNumSamples());
-                r.process(part);
-                pump(0.04);
-            }
-        };
-        feed(groove);
-        const auto play = snap();
-        save(play, "");
-        check(count(play, wave, cyan) > 200, "view shows what Attack added");
-        check(count(play, attackUp, cyan) > 100 && count(play, sustainDown, cyan) > 100,
-              "attack lane goes up, sustain lane goes down");
-        check(allPixels(play, play.getBounds(), onlyAccent(col::ion)), "black, white and the accent only");
-        auto white = like(col::text, 36);
-        check(count(play, lit, white) == 0, "Clipping is dark below 0 dBFS");
-        groove.applyGain(2.8f);
-        r.set("attack", 80);
-        r.set("sustain", 10);
-        r.set("emphasis", 2);
-        feed(groove);
-        const auto hot = snap();
-        save(hot, "-clipping");
-        check(count(hot, lit, white) > 50, "Clipping lights up");
-        if (auto *em = kit::find<ui::Choice>(*e)) {
-            em->buttons[3]->onClick();
-            check(*r.p.state.getRawParameterValue("emphasis") > 2.5f && em->value() == 3 &&
-                      em->buttons[3]->getToggleState() && !em->buttons[2]->getToggleState(),
-                  "Emphasis buttons set the parameter");
-            r.set("emphasis", 1);
-            check(em->value() == 1 && em->buttons[1]->getToggleState(), "and follow it");
-        } else
-            check(false, "Emphasis found");
-        const double took = ms([&] { snap(); });
-        check(took < 16, "full repaint at 2x: " + juce::String(took, 1) + " ms");
+        for (int i = 0; i + 24000 <= groove.getNumSamples(); i += 24000) {
+            Buf part(2, 24000);
+            for (int c = 0; c < 2; ++c)
+                part.copyFrom(c, 0, groove, c, i, 24000);
+            r.process(part);
+            pump(0.04);
+        }
+        std::cout
+            << savePng(snapshot(*e), juce::File(juce::String(argv[2])).getChildFile("Flint.png")).getFullPathName()
+            << "\n";
+        return 0;
     }
+    for (auto [n, f] : {std::pair{"sound", sound}, {"saved", saved}, {"window", window}, {"cpu", cpuChecks}})
+        if (what == "all" || what == n)
+            f();
     return summary();
 }

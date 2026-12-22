@@ -2,6 +2,7 @@
 #include "KitHooks.h"
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
+#include "Saved.h"
 using namespace kit;
 
 constexpr double fs = 48000;
@@ -354,9 +355,28 @@ static void cpu() {
         }
 }
 
+static Saved<BalmProcessor> savedProjects() {
+    using P = BalmProcessor;
+    Saved<P> s;
+    s.examples["changed"] = [](P &p) { scramble(p); };
+    s.examples["preset"] = [](P &p) { p.loadPreset(factoryPresets()[2]); };
+    s.examples["edited preset"] = [](P &p) {
+        p.loadPreset(factoryPresets()[3]);
+        p.set("depth", 71);
+    };
+    s.more = [](P &p) {
+        return juce::StringArray{"presetName " + p.presetName(), "presetNote " + p.presetNote(),
+                                 "edited " + juce::String((int)p.edited())};
+    };
+    return s;
+}
+static void saved() { savedProjects().test(); }
+
 int main(int argc, char **argv) {
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::String what = argc > 1 ? argv[1] : "all";
+    if (what == "save") // save <version>: see Common/Kit/Saved.h
+        return savedProjects().write(argc > 2 ? argv[2] : "");
     if (what == "snapshot") { // snapshot <folder> <preset>: the window with a demo beat playing
         const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(BALM_DIR) + "/Previews");
         const juce::String name = argc > 3 ? argv[3] : "Start";
@@ -379,6 +399,7 @@ int main(int argc, char **argv) {
     for (auto [n, f] : {std::pair{"engine", engineChecks},
                         {"sound", sound},
                         {"plugin", plugin},
+                        {"saved", saved},
                         {"presets", presetChecks},
                         {"window", window},
                         {"cpu", cpu}})

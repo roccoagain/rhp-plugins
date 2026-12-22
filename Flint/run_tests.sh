@@ -1,3 +1,4 @@
 #!/bin/bash
-# Builds and runs the tests. Optional: where to put the window pictures, e.g. ./run_tests.sh Previews/Flint.png
-exec "$(dirname "$0")/../Common/scripts/run_tests.sh" "$(dirname "$0")" Flint "" "" "${1:-$(cd "$(dirname "$0")" && pwd)/build/tmp/window.png}"
+# Builds, then runs the test sections side by side. CPU timing and the window run alone afterwards.
+# Optional argument: one section (sound saved window cpu). The window's pictures go to build/tmp.
+exec "$(dirname "$0")/../Common/scripts/run_tests.sh" "$(dirname "$0")" Flint "sound saved" "window cpu" "$@"

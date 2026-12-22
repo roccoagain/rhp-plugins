@@ -1,5 +1,6 @@
 #include "Kit.h"
 #include "PluginEditor.h"
+#include "Saved.h"
 using namespace kit;
 using pitched::Analyser, pitched::Analysis, pitched::Editor, pitched::Note, pitched::Renderer;
 
@@ -794,6 +795,72 @@ static void snapshots(const juce::File &out, const juce::String &file) {
     dir.deleteRecursively();
 }
 
+static Saved<PitchEditorProcessor> savedProjects() {
+    using P = PitchEditorProcessor;
+    Saved<P> s;
+    s.examples["edited notes"] = [](P &p) {
+        scramble(p);
+        p.capturedBpm = 97.5;
+        p.clock.bpm = 98;
+        p.clock.beatAtZero = -2.25;
+        p.clock.num = 6;
+        p.clock.den = 8;
+        juce::Random random(4);
+        // The recordings do not exist: a project has to open without them.
+        for (int k = 0; k < 2; ++k) {
+            Clip c;
+            c.take = std::make_shared<Take>();
+            c.take->file = "Not a real take " + juce::String(k + 1) + ".flac";
+            c.take->rate = k ? 44100 : 48000;
+            c.start = 144000 + 400000 * k;
+            c.keep = {{0, 90000}, {120000, 300000}};
+            for (int i = 0; i < 3; ++i) {
+                Note n;
+                n.a = 20000 * i;
+                n.b = n.a + 18000;
+                n.voice = n.a + 900;
+                n.from = n.a + 100 * i;
+                n.to = n.b + 250;
+                for (auto *v : {&n.centre, &n.pitch, &n.vibrato, &n.drift, &n.formant, &n.gain, &n.esses})
+                    *v = random.nextFloat() * 8;
+                n.pitched = i != 1;
+                n.muted = i == 2;
+                c.notes.push_back(n);
+            }
+            p.doc.push_back(c);
+        }
+    };
+    s.more = [](P &p) {
+        juce::StringArray lines{"bpm " + juce::String(p.capturedBpm, 3), "clock " + juce::String(p.clock.bpm.load(), 3),
+                                "beatAtZero " + juce::String(p.clock.beatAtZero.load(), 3),
+                                "metre " + juce::String(p.clock.num.load()) + "/" + juce::String(p.clock.den.load()),
+                                "clips " + juce::String((int)p.doc.size())};
+        for (size_t k = 0; k < p.doc.size(); ++k) {
+            const auto &c = p.doc[k];
+            const auto id = "clip" + juce::String((int)k);
+            juce::String keep;
+            for (auto &[a, b] : c.keep)
+                keep << a << "-" << b << " ";
+            lines.add(id + ".take " + c.take->file + " at " + juce::String(c.take->rate, 0));
+            lines.add(id + ".start " + juce::String(c.start));
+            lines.add(id + ".keep " + keep.trimEnd());
+            for (size_t i = 0; i < c.notes.size(); ++i) {
+                const auto &n = c.notes[i];
+                juce::String text;
+                for (auto v : {n.a, n.b, n.voice, n.from, n.to})
+                    text << (juce::int64)v << " ";
+                for (float v : {n.centre, n.pitch, n.vibrato, n.drift, n.formant, n.gain, n.esses})
+                    text << juce::String(v, 5) << " ";
+                lines.add(id + ".note" + juce::String((int)i) + " " + text + (n.pitched ? "sung" : "noise") +
+                          (n.muted ? " muted" : ""));
+            }
+        }
+        return lines;
+    };
+    return s;
+}
+static void savedSection() { savedProjects().test(); }
+
 int main(int argc, char **argv) {
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::StringArray args(argv + 1, argc - 1);
@@ -802,13 +869,15 @@ int main(int argc, char **argv) {
         snapshots(juce::File(args[1]), args[2]);
         return 0;
     }
+    if (what == "save") // save <version>: see Common/Kit/Saved.h
+        return savedProjects().write(args[1]);
     if (what == "measure") {
         measure({args.begin() + 1, args.size() - 1});
         return 0;
     }
-    const std::pair<const char *, void (*)()> all[]{{"notes", notesSection},   {"sound", soundSection},
-                                                    {"edits", editsSection},   {"plugin", pluginSection},
-                                                    {"window", windowSection}, {"cpu", cpuSection}};
+    const std::pair<const char *, void (*)()> all[]{
+        {"notes", notesSection},   {"sound", soundSection},   {"edits", editsSection}, {"saved", savedSection},
+        {"plugin", pluginSection}, {"window", windowSection}, {"cpu", cpuSection}};
     for (auto &[name, run] : all)
         if (what.isEmpty() || what == name)
             run();
