@@ -2,7 +2,7 @@
 #include "PluginProcessor.h"
 #include <Widgets.h>
 
-// The window: Max Q's dial, six numbers, left and right level.
+// The window: a loudness dial, six numbers, left and right level.
 class TelemetryEditor : public ui::Window, private juce::Timer {
 public:
     explicit TelemetryEditor(TelemetryProcessor &);

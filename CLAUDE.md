@@ -1,6 +1,6 @@
 # Plugins
 
-Audio plugins built with JUCE (`JUCE/`, shared by all of them), each in its own folder: `Balm/`, `DeadTime/`, `Descant/`, `Flint/`, `KeyDetector/`, `MaxQ/`, `PitchEditor/`, `Telemetry/`.
+Audio plugins built with JUCE (`JUCE/`, shared by all of them), each in its own folder: `Balm/`, `DeadTime/`, `Descant/`, `Flint/`, `KeyDetector/`, `PitchEditor/`, `Telemetry/`.
 This folder is one git repo. JUCE is a submodule pinned to a release: after cloning, run `git submodule update --init`, and don't edit it.
 Each plugin may have its own CLAUDE.md with more rules. AU on Apple Silicon is enough unless a plugin says otherwise.
 
@@ -28,7 +28,7 @@ Every plugin draws itself with this, so one edit changes them all. Don't copy it
 
 - `Theme.h`: everything to tweak: colours (`col::ion` is the accent), text sizes, corner style (`square`, `round`, `cut`), line widths, knob ticks, sliders. Fonts are in `Fonts/`.
 - `Look.h`: draws standard JUCE knobs, sliders, buttons and menus. `Look::text (size, bold)` for words, `Look::figures (size)` for numbers and titles. `draw::` has `box`, `panel`, `glow`, `segments`, `countdown`, `put`.
-- `Dial.h`: the round loudness display (`draw::levelDial`), its ticks and rings, and bass/mid/high waveform colours (`bandColour`, `fillWave`). Used by Max Q and Telemetry.
+- `Dial.h`: the round loudness display (`draw::levelDial`), its ticks and rings, and bass/mid/high waveform colours (`bandColour`, `fillWave`). Used by Telemetry.
 - `Widgets.h`: ready-made parts. `ui::Window` (design-size window that scales: put children in with `add`, override `layout()` and `draw()`, call `open()` last), `ui::Knob` (kinds: normal, main, quiet; can show part of a range or flip it, and run code around a drag), `ui::Switch`, `ui::Menu`, `ui::Choice` (a choice as buttons), `ui::Control` (picks one of those to suit the parameter), `ui::PresetBar` (`addButton` for extras), and `help (component, "text")` with `helpUnderMouse()` for the help line. `Balm/Source/PluginEditor.cpp` is the example to copy.
 - In CMake: `plugin_ui(MyPlugin)` just before `plugin_kit(MyPlugin)`.
 - After a change here: `Common/scripts/preview_all.sh` rebuilds every plugin and pictures them all in `Common/Previews/`. To get it into the DAW, `Common/scripts/install_all.sh` (only when the user approves).
@@ -36,7 +36,7 @@ Every plugin draws itself with this, so one edit changes them all. Don't copy it
 - In window tests, check colours with `like (col::ion)` and `onlyAccent (col::ion)`, not fixed values, so they survive a new theme.
 
 ## Shared meters: `Common/Dsp/Metering.h`
-Header-only, `namespace dsp`, for use inside plugins: `Loudness` (BS.1770 momentary, short-term, integrated), `TruePeak` (8x), `BandPeaks` (bass, mids, highs, to colour waveforms). `plugin_ui` puts it on the include path: `#include <Metering.h>`. Max Q's limiter also uses `TruePeak`, so run Max Q's tests after changing it.
+Header-only, `namespace dsp`, for use inside plugins: `Loudness` (BS.1770 momentary, short-term, integrated), `TruePeak` (8x), `BandPeaks` (bass, mids, highs, to colour waveforms). `plugin_ui` puts it on the include path: `#include <Metering.h>`.
 
 ## Shared notes and keys: `Common/Dsp/Notes.h`
 `namespace dsp`, free of JUCE: `hzOf`, `noteOf`, key names, `scales`, `inScale`, and `findKey` (from how long each note was sung). Used by Descant and Pitch Editor.
@@ -51,6 +51,6 @@ Header-only, `namespace dsp`, for use inside plugins: `Loudness` (BS.1770 moment
 - Keep output inside the plugin folder: `Previews/` for UI pictures, `Renders/` for render output, `build/tmp/` for scratch. Git ignores all of these.
 
 ## Starting a new plugin
-1. Copy `CMakeLists.txt` from the closest existing plugin and change the names and codes. Every plugin is by Right Half-Plane, the user's company: `COMPANY_NAME "Right Half-Plane"`, `BUNDLE_ID com.righthalfplane.<name>`, `PLUGIN_MANUFACTURER_CODE Rhpl`, and a new `PLUGIN_CODE` (taken: Bktk, Blst, Dplr, Dscn, Tlmy, Kydt, Ptch). The first four plugins here keep their older manufacturer codes, because saved projects find them by those. Keep the `plugin_ui(...)` and `plugin_kit(...)` lines. Build the window from `ui::Window` and the other parts in `Common/UI/Widgets.h`.
+1. Copy `CMakeLists.txt` from the closest existing plugin and change the names and codes. Every plugin is by Right Half-Plane, the user's company: `COMPANY_NAME "Right Half-Plane"`, `BUNDLE_ID com.righthalfplane.<name>`, `PLUGIN_MANUFACTURER_CODE Rhpl`, and a new `PLUGIN_CODE` (taken: Bktk, Blst, Dplr, Dscn, Tlmy, Kydt, Ptch). Balm, Dead Time and Flint keep their older manufacturer codes, because saved projects find them by those. Keep the `plugin_ui(...)` and `plugin_kit(...)` lines. Build the window from `ui::Window` and the other parts in `Common/UI/Widgets.h`.
 2. Copy the four wrapper scripts (`install.sh`, `run_tests.sh`, `snapshot.sh`, `render.sh`) and change the folder's target name in each.
 3. In `Tests/Main.cpp`, start with `#include "PluginProcessor.h"`, `#include "Kit.h"`, `using namespace kit;`, a `Host<YourProcessor>`, and a `snapshot` command that saves the window with audio playing. Add `Tests/KitHooks.h` once there are presets.
