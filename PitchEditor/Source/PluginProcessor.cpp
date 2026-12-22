@@ -501,6 +501,7 @@ int PitchEditorProcessor::selected() {
     return n;
 }
 void PitchEditorProcessor::tune() {
+    const juce::ScopedLock hold(docLock); // the DAW may be saving
     edit();
     const bool all = selected() == 0;
     const int key = juce::roundToInt(value("key")), scale = juce::roundToInt(value("scale")) - 1;
@@ -515,6 +516,7 @@ void PitchEditorProcessor::tune() {
     changed();
 }
 void PitchEditorProcessor::tighten() {
+    const juce::ScopedLock hold(docLock); // the DAW may be saving
     edit();
     const bool all = selected() == 0;
     const double step = gridBeats(juce::roundToInt(value("grid")));
@@ -545,10 +547,14 @@ juce::String PitchEditorProcessor::detectKey() {
 }
 
 // ============================================================ Saving
+// Bytes per note. To save something new about a note, add it at the end and raise this: older projects say how long
+// their notes are, so what they lack keeps its default.
+static constexpr int noteSize = 5 * 8 + 7 * 4 + 2;
 void PitchEditorProcessor::getStateInformation(juce::MemoryBlock &to) {
     juce::ValueTree root("PITCHEDITORSTATE");
     root.appendChild(state.copyState(), nullptr);
     const juce::ScopedLock sl(docLock);
+    root.setProperty("version", stateVersion, nullptr);
     root.setProperty("bpm", capturedBpm, nullptr);
     root.setProperty("clockBpm", clock.bpm.load(), nullptr);
     root.setProperty("beatAtZero", clock.beatAtZero.load(), nullptr);
@@ -570,6 +576,8 @@ void PitchEditorProcessor::getStateInformation(juce::MemoryBlock &to) {
             o.writeBool(n.pitched);
             o.writeBool(n.muted);
         }
+        jassert(o.getDataSize() == c.notes.size() * noteSize);
+        t.setProperty("noteSize", noteSize, nullptr);
         t.setProperty("notes", o.getMemoryBlock(), nullptr);
         root.appendChild(t, nullptr);
     }
@@ -602,7 +610,10 @@ void PitchEditorProcessor::setStateInformation(const void *data, int size) {
             c.keep.push_back({k["a"], k["b"]});
         if (auto *raw = t["notes"].getBinaryData()) {
             juce::MemoryInputStream in(*raw, false);
-            while (in.getNumBytesRemaining() >= 70) {
+            // The first version did not say; its notes were 70 bytes.
+            const int size = t.getProperty("noteSize", 70);
+            while (size >= 70 && in.getNumBytesRemaining() >= size) {
+                const auto start = in.getPosition();
                 Note n;
                 for (auto *v : {&n.a, &n.b, &n.voice, &n.from, &n.to})
                     *v = in.readInt64();
@@ -610,6 +621,7 @@ void PitchEditorProcessor::setStateInformation(const void *data, int size) {
                     *v = in.readFloat();
                 n.pitched = in.readBool();
                 n.muted = in.readBool();
+                in.setPosition(start + size);
                 c.notes.push_back(n);
             }
         }

@@ -859,7 +859,31 @@ static Saved<PitchEditorProcessor> savedProjects() {
     };
     return s;
 }
-static void savedSection() { savedProjects().test(); }
+static void savedSection() {
+    savedProjects().test();
+    // A project from a later version, whose notes hold 6 bytes more than this one knows about.
+    const auto all = savedProjects();
+    Rig a(fs), b(fs);
+    all.examples.at("edited notes")(a.p);
+    juce::MemoryBlock state;
+    a.p.getStateInformation(state);
+    auto root = juce::ValueTree::readFromData(state.getData(), state.getSize());
+    for (auto t : root)
+        if (auto *raw = t["notes"].getBinaryData()) {
+            const int size = t["noteSize"];
+            juce::MemoryOutputStream longer;
+            for (size_t i = 0; i < raw->getSize(); i += (size_t)size) {
+                longer.write(juce::addBytesToPointer(raw->getData(), i), (size_t)size);
+                longer.write("future", 6);
+            }
+            t.setProperty("notes", longer.getMemoryBlock(), nullptr);
+            t.setProperty("noteSize", size + 6, nullptr);
+        }
+    juce::MemoryOutputStream o;
+    root.writeToStream(o);
+    b.p.setStateInformation(o.getData(), (int)o.getDataSize());
+    check(all.all(a.p) == all.all(b.p), "notes from a later version still open");
+}
 
 int main(int argc, char **argv) {
     juce::ScopedJuceInitialiser_GUI gui;

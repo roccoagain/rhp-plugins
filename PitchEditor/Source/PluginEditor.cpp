@@ -30,6 +30,7 @@ NoteKnob::NoteKnob(PitchEditorProcessor &pr, const juce::String &name, const juc
     slider.onValueChange = [this] {
         if (p.selected() == 0)
             return;
+        const juce::ScopedLock hold(p.docLock);
         if (!dragging)
             p.edit();
         p.forEachNote([this](Clip &c, int i) {
@@ -132,7 +133,7 @@ PitchEditorEditor::PitchEditorEditor(PitchEditorProcessor &pr)
     splitBtn.onClick = [this] { notes.setSplitting(splitBtn.getToggleState()); };
     help(joinBtn, "Makes one note of selected notes that touch.");
     joinBtn.onClick = [this] {
-        const auto before = p.doc;
+        const juce::ScopedLock hold(p.docLock);
         p.edit();
         bool any = false;
         for (auto &c : p.doc)
@@ -150,6 +151,7 @@ PitchEditorEditor::PitchEditorEditor(PitchEditorProcessor &pr)
     muteBtn.onClick = [this] { notes.muteSelected(); };
     help(resetBtn, "Puts the selected notes back to how they were sung.");
     resetBtn.onClick = [this] {
+        const juce::ScopedLock hold(p.docLock);
         p.edit();
         for (auto &c : p.doc)
             if (c.take->ready())

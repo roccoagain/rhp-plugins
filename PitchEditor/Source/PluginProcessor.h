@@ -69,7 +69,7 @@ public:
     bool canUndo() const { return !undos.empty(); }
     bool canRedo() const { return !redos.empty(); }
     int version() const { return docVersion; } // goes up with every change
-    juce::CriticalSection docLock;             // held while doc is swapped by the host
+    juce::CriticalSection docLock;             // hold it to change doc: the DAW can save from any thread
 
     // ---- What the window shows
     struct Clock {
