@@ -17,7 +17,8 @@ void View::paint(juce::Graphics &g) {
         g.drawText(s, r, j);
     };
 
-    // Left channel up, right channel down. White is the sound, cyan is what Flint added, grey is what it took away.
+    // Left channel up, right channel down. White is the sound, the accent is what Flint added, grey is what it took
+    // away.
     for (int v : {0, -12, -24}) {
         const float y = Y(juce::Decibels::decibelsToGain((float)v));
         g.setColour(col::rule.withAlpha(0.7f));

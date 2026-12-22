@@ -2,8 +2,8 @@
 #include "../PluginProcessor.h"
 #include <Widgets.h>
 
-// The big picture: the sound (grey), what is being cut (cyan, hanging from the top), and where Balm listens (white line
-// with draggable bands).
+// The big picture: the sound (grey), what is being cut (the accent, hanging from the top), and where Balm listens
+// (white line with draggable bands).
 class GraphView : public juce::Component {
 public:
     explicit GraphView(BalmProcessor &);

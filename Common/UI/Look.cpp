@@ -87,14 +87,6 @@ void draw::key(juce::Graphics &g, juce::Rectangle<float> r, const Key &k) {
     else
         shade(g, r, col::keyLight.withMultipliedAlpha(al), col::keyShade.withMultipliedAlpha(al));
     g.strokePath(t, juce::PathStrokeType(k.focus ? theme::focusWidth : theme::lineWidth));
-    if (k.on && !solid && theme::litBar > 0) {
-        const auto bar = r.withTrimmedLeft(theme::cornerSize + 4)
-                             .withTrimmedRight(theme::cornerSize + 4)
-                             .withTop(r.getBottom() - 3 - theme::litBar)
-                             .withHeight(theme::litBar);
-        g.setColour(k.light.withMultipliedAlpha(al));
-        g.fillRect(bar);
-    }
 }
 void draw::well(juce::Graphics &g, juce::Rectangle<float> r, bool over, bool focus) {
     r = r.reduced(0.5f);
@@ -185,7 +177,7 @@ juce::Font Look::face(float h, bool bold) {
 }
 Look::Look() {
     using namespace col;
-    const auto none = juce::Colours::transparentBlack;
+    const auto none = juce::Colours::transparentBlack; // for menus: their window is see-through, so it can be round
     for (auto [id, k] :
          std::initializer_list<std::pair<int, juce::Colour>>{{juce::Slider::textBoxTextColourId, col::text},
                                                              {juce::Slider::textBoxOutlineColourId, none},
@@ -194,10 +186,10 @@ Look::Look() {
                                                              {juce::ComboBox::backgroundColourId, col::well},
                                                              {juce::ComboBox::outlineColourId, none},
                                                              {juce::ComboBox::arrowColourId, dim},
-                                                             {juce::PopupMenu::backgroundColourId, faceTop},
+                                                             {juce::PopupMenu::backgroundColourId, none},
                                                              {juce::PopupMenu::textColourId, col::text},
                                                              {juce::PopupMenu::headerTextColourId, dim},
-                                                             {juce::PopupMenu::highlightedBackgroundColourId, ion},
+                                                             {juce::PopupMenu::highlightedBackgroundColourId, none},
                                                              {juce::PopupMenu::highlightedTextColourId, col::well},
                                                              {juce::TextButton::buttonColourId, col::well},
                                                              {juce::TextButton::buttonOnColourId, ion},
@@ -312,12 +304,23 @@ void Look::drawLabel(juce::Graphics &g, juce::Label &l) {
     g.setFont(getLabelFont(l));
     g.drawFittedText(l.getText(), l.getLocalBounds(), juce::Justification::centred, 1, 0.8f);
 }
-void Look::drawPopupMenuBackground(juce::Graphics &g, int w, int h) { // square, because its window is
-    const auto r = juce::Rectangle<int>(w, h).toFloat();
+void Look::drawPopupMenuBackground(juce::Graphics &g, int w, int h) {
+    const auto r = juce::Rectangle<int>(w, h).toFloat().reduced(theme::lineWidth / 2);
+    const auto t = box(r);
     shade(g, r, col::faceTop, col::faceEnd);
-    g.fillRect(r);
+    g.fillPath(t);
     g.setColour(col::keyLight);
-    g.drawRect(r, theme::lineWidth);
+    g.strokePath(t, juce::PathStrokeType(theme::lineWidth));
+}
+void Look::drawPopupMenuItem(juce::Graphics &g, const juce::Rectangle<int> &area, bool separator, bool active,
+                             bool highlighted, bool ticked, bool sub, const juce::String &words,
+                             const juce::String &shortcut, const juce::Drawable *icon, const juce::Colour *colour) {
+    if (highlighted && active && !separator) {
+        g.setColour(col::ion);
+        g.fillPath(box(area.toFloat().reduced(1), 4));
+    }
+    LookAndFeel_V4::drawPopupMenuItem(g, area, separator, active, highlighted, ticked, sub, words, shortcut, icon,
+                                      colour);
 }
 void Look::drawCornerResizer(juce::Graphics &g, int w, int h, bool over, bool dragging) {
     g.setColour(over || dragging ? col::ion : col::keyLight);

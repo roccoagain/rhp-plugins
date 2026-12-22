@@ -208,13 +208,13 @@ static void window() {
         savePng(img, f.getSiblingFile(f.getFileNameWithoutExtension() + tag + ".png"));
     };
     auto count = [](const juce::Image &i, juce::Rectangle<int> a, auto test) { return countPixels(i, a, test); };
-    auto cyan = like(col::ion);
+    auto accent = like(col::ion);
     const juce::Rectangle<int> wave(200, 110, 1200, 290), attackUp(212, 410, 1170, 38), sustainDown(212, 556, 1170, 38),
         lit(1180, 20, 170, 60);
     pump(0.1);
     const auto idle = snap();
     save(idle, "-idle");
-    check(count(idle, wave, cyan) == 0, "nothing moving: no cyan in the view");
+    check(count(idle, wave, accent) == 0, "nothing moving: no accent in the view");
     auto groove = make(48000, 3.7, 2, [](double t, int c) {
         return (c ? 0.27f : 0.33f) * hits(t, 0.07, 120) + (c ? 0.2f : 0.15f) * hits(t + 0.25, 0.04, 3000);
     });
@@ -230,8 +230,8 @@ static void window() {
     feed(groove);
     const auto play = snap();
     save(play, "");
-    check(count(play, wave, cyan) > 200, "view shows what Attack added");
-    check(count(play, attackUp, cyan) > 100 && count(play, sustainDown, cyan) > 100,
+    check(count(play, wave, accent) > 200, "view shows what Attack added");
+    check(count(play, attackUp, accent) > 100 && count(play, sustainDown, accent) > 100,
           "attack lane goes up, sustain lane goes down");
     check(allPixels(play, play.getBounds(), onlyAccent(col::ion)), "black, white and the accent only");
     auto white = like(col::text, 36);

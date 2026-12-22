@@ -4,7 +4,7 @@
 // The look of every plugin in this folder. Change something here, then run Common/scripts/preview_all.sh to see all of
 // them. Nothing outside this file should contain a colour, a font name or a line width that is meant to match across
 // plugins.
-#define ACCENT_NAME "cyan" // what help texts call col::ion. Keep the two in step.
+#define ACCENT_NAME "pink" // what help texts call col::ion. Keep the two in step.
 namespace col {
 using C = juce::Colour;
 const C ground{0xff000000},                       // behind everything
@@ -18,9 +18,9 @@ const C ground{0xff000000},                       // behind everything
     keyLight{0xff839095}, keyShade{0xff343e42},   // its outline, lit from above
     keyText{0xffdce3e5},                          // words on a button that is off
     text{0xffffffff}, dim{0xffa9b3b7},            // secondary text
-    ion{0xff22e0ff},                              // the accent: whatever is switched on, or being changed right now
+    ion{0xffff4da6},                              // the accent: whatever is switched on, or being changed right now
     sig{0xffffffff},                              // the sound itself
-    hot{0xff22e0ff},                              // the sound where it is being pushed
+    hot{0xffff4da6},                              // the sound where it is being pushed
     limit{0xffffffff},                            // ceilings
     soundFill{0xff30383b}, soundLine{0xff66727a}, // a spectrum behind other things
     bass{0xfff01428}, mids{0xff10b848}, highs{0xff2458ff}; // coloured waveforms
@@ -36,12 +36,11 @@ constexpr float controlText = 14, valueText = 14,
 
 // Boxes: panels, buttons, menus.
 enum class Corners { square, round, cut }; // cut = the top right and bottom left are sliced off
-constexpr Corners corners = Corners::cut;
+constexpr Corners corners = Corners::round;
 constexpr float cornerSize = 6, panelCorner = 12; // ignored when square
 constexpr float lineWidth = 1, focusWidth = 2;
-constexpr float overFill = 0.10f, onFill = 0.30f, downFill = 0.40f; // how strongly the accent fills a button
-constexpr float litBar = 2;   // the light along the bottom of a button that is on; 0 = none
-constexpr float halo = 0.16f; // the glow round lit ticks and lights; 0 = none
+constexpr float overFill = 0.10f, onFill = 0.38f, downFill = 0.48f; // how strongly the accent fills a button
+constexpr float halo = 0.16f;                                       // the glow round lit ticks and lights; 0 = none
 
 // Knobs: a ring of ticks round a circle with a pointer.
 constexpr int knobTicks = 40, knobLongEvery = 10;

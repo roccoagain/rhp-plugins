@@ -399,12 +399,12 @@ static void window() {
     for (int i = 0; i < 10; ++i)
         ed.tick();
     const auto im = snapshot(ed, 1);
-    auto cyan = [](juce::Colour c) {
+    auto accent = [](juce::Colour c) {
         return like(col::ion.withMultipliedBrightness(0.45f), 60)(c) || like(col::ion)(c);
     };
     const int cx = 20 + (int)g.xOf(3000);
-    const int hot = countPixels(im, {cx - 10, 94, 20, 60}, cyan),
-              cold = countPixels(im, {20 + (int)g.xOf(700), 94 + 20, 20, 40}, cyan);
+    const int hot = countPixels(im, {cx - 10, 94, 20, 60}, accent),
+              cold = countPixels(im, {20 + (int)g.xOf(700), 94 + 20, 20, 40}, accent);
     check(hot > 300 && cold < hot / 4,
           "the cut shows at 3 kHz (" + juce::String(hot) + " vs " + juce::String(cold) + ")");
     const int whites = countPixels(im, {20 + (int)g.xOf(1000), 88 + (int)a.y - 6, 60, 12}, like(col::text));

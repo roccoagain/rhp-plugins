@@ -15,6 +15,10 @@ struct Look : juce::LookAndFeel_V4 {
     void drawButtonText(juce::Graphics &, juce::TextButton &, bool, bool) override; // "<" and ">" become arrows
     void drawLabel(juce::Graphics &, juce::Label &) override;
     void drawPopupMenuBackground(juce::Graphics &, int, int) override;
+    void drawPopupMenuItem(juce::Graphics &, const juce::Rectangle<int> &, bool, bool, bool, bool, bool,
+                           const juce::String &, const juce::String &, const juce::Drawable *,
+                           const juce::Colour *) override;
+    int getPopupMenuBorderSize() override { return 5; } // keeps the first and last item clear of the corners
     void drawCornerResizer(juce::Graphics &, int, int, bool, bool) override;
     void drawComboBox(juce::Graphics &, int, int, bool, int, int, int, int, juce::ComboBox &) override;
     juce::Font getTextButtonFont(juce::TextButton &, int) override { return text(theme::controlText); }

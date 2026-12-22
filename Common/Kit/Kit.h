@@ -623,28 +623,24 @@ template <typename F> bool allPixels(const juce::Image &i, juce::Rectangle<int> 
     return countPixels(i, area, test) == area.getWidth() * area.getHeight();
 }
 
-// Colour tests that follow the theme. like (col::ion): close to that colour. onlyAccent (col::ion): black, white, grey
-// or a shade of that accent.
+// Colour tests that follow the theme. like (col::ion): close to that colour. onlyAccent (col::ion): black, white, grey,
+// that accent, or a mix of them.
 inline auto like(juce::Colour k, int slack = 75) {
     return [=](juce::Colour c) {
         return std::abs(c.getRed() - k.getRed()) < slack && std::abs(c.getGreen() - k.getGreen()) < slack &&
                std::abs(c.getBlue() - k.getBlue()) < slack;
     };
 }
-inline auto onlyAccent(juce::Colour k, float slack = 18) {
-    auto tint = [](juce::Colour c) {
-        const float r = c.getRed(), g = c.getGreen(), b = c.getBlue(), m = std::min({r, g, b});
-        return std::array<float, 3>{r - m, g - m, b - m};
-    };
-    const auto a = tint(k);
-    const float top = std::max({1.f, a[0], a[1], a[2]});
+inline auto onlyAccent(juce::Colour k, float slack = 26) { // slack: the theme's greys are a little blue
     return [=](juce::Colour c) {
-        const auto v = tint(c);
-        const float t = std::max({v[0], v[1], v[2]});
-        for (size_t i = 0; i < 3; ++i)
-            if (std::abs(v[i] - a[i] * t / top) > slack)
-                return false;
-        return true;
+        for (float t = 0; t <= 1.001f; t += 0.02f) { // take out some of the accent: is what is left grey?
+            const float r = c.getRed() - t * k.getRed(), g = c.getGreen() - t * k.getGreen(),
+                        b = c.getBlue() - t * k.getBlue();
+            const float least = std::min({r, g, b}), most = std::max({r, g, b});
+            if (least > -slack / 2 && most - least < slack)
+                return true;
+        }
+        return false;
     };
 }
 

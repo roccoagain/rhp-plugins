@@ -2,7 +2,7 @@
 #include "../PluginProcessor.h"
 #include <Widgets.h>
 
-// What was sung (white) and what Descant sings with it (cyan), as notes scrolling by.
+// What was sung (white) and what Descant sings with it (the accent), as notes scrolling by.
 class RollView : public juce::Component {
 public:
     explicit RollView(DescantProcessor &pr) : p(pr) {}
