@@ -13,15 +13,21 @@ using Buf = juce::AudioBuffer<float>;
 constexpr double pi = juce::MathConstants<double>::pi, tau = 2 * pi;
 
 // ============================================================ Reporting
-inline int fails = 0;
+inline int fails = 0, checks = 0;
 inline bool check(bool ok, const juce::String &what) {
     std::cout << (ok ? "  ok   " : "  FAIL ") << what << "\n";
+    ++checks;
     if (!ok)
         ++fails;
     return ok;
 }
 inline void section(const juce::String &name) { std::cout << name << "\n"; }
+// A run with no checks fails: most likely the section name was mistyped.
 inline int summary() {
+    if (checks == 0) {
+        std::cout << "FAILED: nothing was tested. Is that the name of a section?\n";
+        return 1;
+    }
     std::cout << (fails ? juce::String(fails) + " FAILED\n" : juce::String("All passed\n"));
     return fails ? 1 : 0;
 }

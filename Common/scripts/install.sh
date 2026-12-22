@@ -8,6 +8,12 @@ cmake --build build --target $(printf "${T}_%s " "$@")
 P="$HOME/Library/Audio/Plug-Ins"
 for F in "$@"; do
     case "$F" in AU) EXT=component; TO=Components ;; VST3) EXT=vst3; TO=VST3 ;; *) echo "Unknown format $F"; exit 1 ;; esac
-    SRC=$(ls -d build/${T}_artefacts/Release/$F/*.$EXT | head -1); DST="$P/$TO/$(basename "$SRC")"
-    rm -rf "$DST"; mkdir -p "$P/$TO"; ditto "$SRC" "$DST"; codesign --force --sign - "$DST"; touch "$DST"; echo "Installed $DST"
+    FOUND=("build/${T}_artefacts/Release/$F"/*."$EXT"); SRC="${FOUND[0]}"
+    # Without this, an empty name would make DST the whole plug-ins folder.
+    [ -d "$SRC" ] || { echo "Nothing to install: no .$EXT in $DIR/build/${T}_artefacts/Release/$F. Is build/ set up as Release? If not, delete it and try again."; exit 1; }
+    NAME="$(basename "$SRC")"; DST="$P/$TO/$NAME"; mkdir -p "$P/$TO"
+    # Copied and signed next to the old one first, so the old one stays if anything goes wrong.
+    NEW="$(mktemp -d "$P/$TO/.installing.XXXXXX")"; trap 'rm -rf "$NEW"' EXIT
+    ditto "$SRC" "$NEW/$NAME"; codesign --force --sign - "$NEW/$NAME"
+    rm -rf "$DST"; mv "$NEW/$NAME" "$DST"; rm -rf "$NEW"; touch "$DST"; echo "Installed $DST"
 done

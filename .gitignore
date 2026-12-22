@@ -11,3 +11,6 @@ Snapshots/
 
 # Code backups from before this was a git repo
 Backup/
+
+# clangd index
+.cache/

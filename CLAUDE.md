@@ -15,7 +15,7 @@ Use these instead of writing new hosts, signals, meters or picture code inside a
   - Windows: `snapshot (editor)`, `savePng`, `pump (sec)` (lets timers run), `countPixels` / `allPixels` (colour checks), `mouse` / `click` / `drag` / `hover`, `find<ui::PresetBar> (editor)` (reach a control by type).
   - Files: `readAudio` (WAV, AIFF, FLAC), `writeWav` (24-bit, or 32 for float).
 - `Common/PluginKit.cmake`: `include(../Common/PluginKit.cmake)` then `plugin_ui(MyPlugin)` and `plugin_kit(MyPlugin)` after `juce_add_plugin`. It adds `MyPluginTests` (from `Tests/Main.cpp`) and `MyPluginRender`.
-- `Common/scripts/`: `install.sh`, `run_tests.sh`, `snapshot.sh`, `render.sh`. Each plugin has one-line wrappers with the same names, so run those from the plugin folder.
+- `Common/scripts/`: `install.sh`, `run_tests.sh`, `snapshot.sh`, `render.sh`. Each plugin has one-line wrappers with the same names, so run those from the plugin folder. For every plugin at once: `test_all.sh`, `preview_all.sh`, `install_all.sh`.
 - `Common/Kit/Render.cpp`: the render tool. Through a plugin's `./render.sh`:
   - `./render.sh song.wav --preset "Hard Clip" --set mix=50`: plays the file through the plugin. It writes `Renders/<song> - <settings>.wav` and a PNG (spectrum and waveform, grey before, cyan after), and prints loudness, true peak, PLR, crest, stereo and per-band balance before and after. Latency is compensated.
   - `./render.sh sweep song.wav`: the same for every preset, with `Summary.txt`.
@@ -44,7 +44,7 @@ Header-only, `namespace dsp`, for use inside plugins: `Loudness` (BS.1770 moment
 ## How to work here
 - You can't listen. To judge sound, render the user's own files (or demo signals), then read the numbers and look at the PNG. When tuning toward a reference, use `compare`. Ask the user for mixes and references rather than guessing from made-up music.
 - To see the UI, use `./snapshot.sh`, which shows the window with audio playing, then look at the PNG. Don't ask the user to open a DAW to check layout.
-- Tests: `./run_tests.sh` runs everything (slow sections run side by side); `./run_tests.sh <section> [args]` runs one. Run them after every change to DSP or UI, and keep them passing.
+- Tests: `./run_tests.sh` runs everything (slow sections run side by side); `./run_tests.sh <section> [args]` runs one. Run them after every change to DSP or UI, and keep them passing. After a change in `Common/`, run `Common/scripts/test_all.sh`, which tests every plugin (about a minute once built).
 - Before changing a plugin a lot, make sure its current state is committed. `Backup/` folders are old copies from before git: ignored by it, and not added to any more.
 - Format C++ with `clang-format -i` on the files you changed. The root `.clang-format` (LLVM, 4 spaces, 120 columns) covers everything except `JUCE/`. Put comments above a line of code, not after several statements on one line.
 - `./install.sh` copies the plugin into `~/Library/Audio/Plug-Ins`. Only run it when the user approves. After changing a plugin's name, company or buses, raise `VERSION` in its `CMakeLists.txt` first: macOS keeps showing the old details until the version changes. Check with `auval -a`.
