@@ -2,7 +2,7 @@
 
 static constexpr float sensRange = 26; // dB from the middle line to the edge
 
-GraphView::GraphView(BalmProcessor &pr) : p(pr) { level.fill(-120); }
+GraphView::GraphView(DamperProcessor &pr) : p(pr) { level.fill(-120); }
 float GraphView::xOf(float hz) const {
     const auto r = plot();
     return r.getX() + r.getWidth() * std::log2(hz / 20) / 10;
@@ -21,13 +21,13 @@ float GraphView::dbOf(float y) const {
 }
 juce::Point<float> GraphView::nodeAt(int i) const {
     const auto b = p.bands()[(size_t)i];
-    return {xOf(b.hz), yOf(balm::hasGain(b.type) ? b.db : 0)};
+    return {xOf(b.hz), yOf(damper::hasGain(b.type) ? b.db : 0)};
 }
 int GraphView::hit(juce::Point<float> at) const {
     int best = -1;
     float near = 16;
     const auto bands = p.bands();
-    for (int i = 0; i < balm::maxBands; ++i)
+    for (int i = 0; i < damper::maxBands; ++i)
         if (bands[(size_t)i].on)
             if (const float d = nodeAt(i).getDistanceFrom(at); d < near) {
                 near = d;
@@ -47,7 +47,7 @@ void GraphView::remove(int i) {
     p.set(p.bandId(i, "on"), 0);
     const auto bands = p.bands();
     int next = -1;
-    for (int k = 0; k < balm::maxBands; ++k)
+    for (int k = 0; k < damper::maxBands; ++k)
         if (bands[(size_t)k].on) {
             next = k;
             if (k > i)
@@ -77,7 +77,7 @@ void GraphView::mouseDrag(const juce::MouseEvent &e) {
         q->setValueNotifyingHost(q->convertTo0to1(v));
     };
     put("hz", hzOf(to.x));
-    if (balm::hasGain(p.bands()[(size_t)held].type)) {
+    if (damper::hasGain(p.bands()[(size_t)held].type)) {
         const float d = dbOf(to.y);
         put("db", std::abs(d) < 0.7f ? 0 : d);
     }
@@ -96,10 +96,10 @@ void GraphView::mouseDoubleClick(const juce::MouseEvent &e) {
     if (!plot().contains(e.position))
         return;
     const auto bands = p.bands();
-    for (int i = 0; i < balm::maxBands; ++i)
+    for (int i = 0; i < damper::maxBands; ++i)
         if (!bands[(size_t)i].on) {
             const auto step = p.step();
-            p.set(p.bandId(i, "type"), balm::Bell);
+            p.set(p.bandId(i, "type"), damper::Bell);
             p.set(p.bandId(i, "hz"), hzOf(e.position.x));
             p.set(p.bandId(i, "db"), dbOf(e.position.y));
             p.set(p.bandId(i, "q"), 1);
@@ -157,7 +157,7 @@ void GraphView::paint(juce::Graphics &g) {
     }
     g.saveState();
     g.reduceClipRegion(r.toNearestInt());
-    auto x = [&](size_t i) { return r.getX() + r.getWidth() * (float)i / balm::gridSize; };
+    auto x = [&](size_t i) { return r.getX() + r.getWidth() * (float)i / damper::gridSize; };
 
     juce::Path sound;
     sound.startNewSubPath(r.getBottomLeft());
@@ -192,7 +192,7 @@ void GraphView::paint(juce::Graphics &g) {
     const auto bands = p.bands();
     juce::Path sens;
     for (float px = r.getX(); px <= r.getRight(); px += 2) {
-        const float y = r.getCentreY() - balm::sensitivityDb(bands, hzOf(px), -1) / sensRange * r.getHeight() / 2;
+        const float y = r.getCentreY() - damper::sensitivityDb(bands, hzOf(px), -1) / sensRange * r.getHeight() / 2;
         if (px <= r.getX())
             sens.startNewSubPath(px, y);
         else
@@ -202,7 +202,7 @@ void GraphView::paint(juce::Graphics &g) {
     g.strokePath(sens, juce::PathStrokeType(1.8f));
     g.restoreState();
 
-    for (int i = 0; i < balm::maxBands; ++i)
+    for (int i = 0; i < damper::maxBands; ++i)
         if (bands[(size_t)i].on) {
             const auto c = nodeAt(i);
             const bool on = i == chosen;

@@ -3,8 +3,8 @@
 #include <array>
 #include <cmath>
 
-// Bands shape where Balm listens. They scale the depth at each frequency and never EQ the sound.
-namespace balm {
+// Bands shape where Damper listens. They scale the depth at each frequency and never EQ the sound.
+namespace damper {
 constexpr int maxBands = 8;
 enum BandType { Bell, LowCut, HighCut, LowShelf, HighShelf, OnlyHere, Tilt };
 struct Band {
@@ -65,4 +65,4 @@ inline float sensitivityDb(const Bands &bands, float hz, int ch) {
         sum += most * open;
     return std::clamp(sum, -100.f, 36.f);
 }
-} // namespace balm
+} // namespace damper

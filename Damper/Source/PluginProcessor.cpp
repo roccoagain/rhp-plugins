@@ -26,12 +26,13 @@ static rhp::Params params() {
     l.onOff("live", "No Latency", false);
     l.onOff("bypass", "Bypass", false);
 
-    const balm::Band start[]{
-        {true, balm::LowCut, 80, 0, 1, 0}, {true, balm::Bell, 3000, 0, 1, 0}, {true, balm::HighCut, 18000, 0, 1, 0}};
-    for (int i = 0; i < balm::maxBands; ++i) {
-        const auto b = i < 3 ? start[i] : balm::Band{};
+    const damper::Band start[]{{true, damper::LowCut, 80, 0, 1, 0},
+                               {true, damper::Bell, 3000, 0, 1, 0},
+                               {true, damper::HighCut, 18000, 0, 1, 0}};
+    for (int i = 0; i < damper::maxBands; ++i) {
+        const auto b = i < 3 ? start[i] : damper::Band{};
         const auto n = "Band " + String(i + 1) + " ";
-        auto id = [i](const char *w) { return BalmProcessor::bandId(i, w); };
+        auto id = [i](const char *w) { return DamperProcessor::bandId(i, w); };
         l.onOff(id("on"), n + "On", b.on);
         l.choice(id("type"), n + "Type",
                  {"Bell", "Low cut", "High cut", "Low shelf", "High shelf", "Only here", "Tilt"}, b.type);
@@ -46,8 +47,9 @@ static rhp::Params params() {
     return l;
 }
 
-BalmProcessor::BalmProcessor()
-    : PresetProcessor("Balm", "BALM", params(), factoryPresets(), {"bypass", "delta"}, true) {
+// BALM names the state in saved projects, from when the plugin was called that, so it stays.
+DamperProcessor::DamperProcessor()
+    : PresetProcessor("Damper", "BALM", params(), factoryPresets(), {"bypass", "delta"}, true) {
     pDepth = raw("depth");
     pDetail = raw("detail");
     pMode = raw("mode");
@@ -64,42 +66,42 @@ BalmProcessor::BalmProcessor()
     pDelta = raw("delta");
     pLive = raw("live");
     pBypass = raw("bypass");
-    for (int i = 0; i < balm::maxBands; ++i)
+    for (int i = 0; i < damper::maxBands; ++i)
         pBands[(size_t)i] = {raw(bandId(i, "on")), raw(bandId(i, "type")), raw(bandId(i, "hz")),
                              raw(bandId(i, "db")), raw(bandId(i, "q")),    raw(bandId(i, "focus"))};
     state.addParameterListener("live", this);
     notUndone = {"bypass", "delta"};
 }
-BalmProcessor::~BalmProcessor() {
+DamperProcessor::~DamperProcessor() {
     state.removeParameterListener("live", this);
     cancelPendingUpdate();
 }
 
-void BalmProcessor::prepareToPlay(double rate, int) {
+void DamperProcessor::prepareToPlay(double rate, int) {
     engine.prepare(rate);
     handleAsyncUpdate();
 }
-void BalmProcessor::handleAsyncUpdate() {
-    setLatencySamples(balm::Engine::latencyFor(getSampleRate() > 0 ? getSampleRate() : 48000, *pLive > 0.5f));
+void DamperProcessor::handleAsyncUpdate() {
+    setLatencySamples(damper::Engine::latencyFor(getSampleRate() > 0 ? getSampleRate() : 48000, *pLive > 0.5f));
 }
-void BalmProcessor::parameterChanged(const juce::String &, float) {
+void DamperProcessor::parameterChanged(const juce::String &, float) {
     if (juce::MessageManager::existsAndIsCurrentThread())
         handleAsyncUpdate();
     else
         triggerAsyncUpdate();
 }
 
-balm::Bands BalmProcessor::bands() const {
-    balm::Bands all;
+damper::Bands DamperProcessor::bands() const {
+    damper::Bands all;
     for (size_t i = 0; i < all.size(); ++i) {
         const auto &b = pBands[i];
         all[i] = {*b.on > 0.5f, juce::roundToInt(b.type->load()), *b.hz, *b.db, *b.q, *b.focus * 0.01f};
     }
     return all;
 }
-void BalmProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &) {
+void DamperProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &) {
     juce::ScopedNoDenormals noDenormals;
-    balm::Settings s;
+    damper::Settings s;
     s.depth = *pDepth * 0.01f;
     s.detail = *pDetail * 0.01f;
     s.hard = *pMode > 0.5f;
@@ -138,5 +140,5 @@ void BalmProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
         engine.process(buffer.getArrayOfWritePointers(), connected ? sc : nullptr, chans, buffer.getNumSamples(), s);
 }
 
-juce::AudioProcessorEditor *BalmProcessor::createEditor() { return new BalmEditor(*this); }
-juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new BalmProcessor(); }
+juce::AudioProcessorEditor *DamperProcessor::createEditor() { return new DamperEditor(*this); }
+juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new DamperProcessor(); }

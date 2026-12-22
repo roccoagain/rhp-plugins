@@ -6,11 +6,11 @@
 using namespace kit;
 
 constexpr double fs = 48000;
-using Rig = Host<BalmProcessor>;
+using Rig = Host<DamperProcessor>;
 static juce::String n1(double v) { return juce::String(v, 1); }
 static void flat(Rig &r) {
     for (int i = 0; i < 8; ++i)
-        r.set(BalmProcessor::bandId(i, "on"), 0);
+        r.set(DamperProcessor::bandId(i, "on"), 0);
 }
 static Buf mixOf(const Buf &a, const Buf &b) {
     Buf o(a);
@@ -18,7 +18,7 @@ static Buf mixOf(const Buf &a, const Buf &b) {
         o.addFrom(c, 0, b, c, 0, o.getNumSamples());
     return o;
 }
-// Pink-ish noise with a ringing tone on top: the job Balm exists for.
+// Pink-ish noise with a ringing tone on top: the job Damper exists for.
 static Buf pink(double sec, float amp, double rate = fs, int seed = 1) {
     auto b = noise(sec, amp, rate, seed);
     for (int c = 0; c < 2; ++c) {
@@ -277,20 +277,20 @@ static void sound() {
 
 static void bandChecks() {
     kit::section("Bands");
-    balm::Bands one{}, two{};
-    one[0] = {true, balm::OnlyHere, 3000, 0, 1, -1};
-    check(std::abs(balm::sensitivityDb(one, 300, 0) - balm::bandDb(one[0], 300)) < 0.01 &&
-              balm::sensitivityDb(one, 300, 1) == 0,
+    damper::Bands one{}, two{};
+    one[0] = {true, damper::OnlyHere, 3000, 0, 1, -1};
+    check(std::abs(damper::sensitivityDb(one, 300, 0) - damper::bandDb(one[0], 300)) < 0.01 &&
+              damper::sensitivityDb(one, 300, 1) == 0,
           "Only here with Focus left limits the left and leaves the right alone");
     two = one;
-    two[1] = {true, balm::OnlyHere, 300, 0, 1, 1};
-    check(balm::sensitivityDb(two, 300, 0) < -40 && balm::sensitivityDb(two, 300, 1) > -1 &&
-              balm::sensitivityDb(two, 3000, 1) < -40 && balm::sensitivityDb(two, 3000, 0) > -1,
+    two[1] = {true, damper::OnlyHere, 300, 0, 1, 1};
+    check(damper::sensitivityDb(two, 300, 0) < -40 && damper::sensitivityDb(two, 300, 1) > -1 &&
+              damper::sensitivityDb(two, 3000, 1) < -40 && damper::sensitivityDb(two, 3000, 0) > -1,
           "one focused left and one right each limit their own side");
     float most = 0, last = 0;
     for (int i = 0; i <= 2000; ++i) { // turning Focus never makes it jump
         two[1].focus = (float)i / 1000 - 1;
-        const float now = std::pow(10.f, balm::sensitivityDb(two, 300, 0) / 20);
+        const float now = std::pow(10.f, damper::sensitivityDb(two, 300, 0) / 20);
         most = i > 0 ? std::max(most, std::abs(now - last)) : 0;
         last = now;
     }
@@ -339,7 +339,7 @@ static void plugin() {
     four.clear();
     k.run(four, 512);
     check(waited > 0.9f && k.p.sidechainQuietFor == 0, "notices a silent sidechain, but only while the track plays");
-    const auto f = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/test.balm");
+    const auto f = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/test.damper");
     check(u.p.savePreset(f), "saves a preset");
     Rig v(fs);
     check(v.p.loadPreset(f) && std::abs(v.p.value("depth") - 90) < 0.1 && !v.p.edited(), "loads it back");
@@ -369,7 +369,7 @@ static void window() {
     kit::section("Window");
     Rig r(fs);
     std::unique_ptr<juce::AudioProcessorEditor> own(r.p.createEditor());
-    auto &ed = dynamic_cast<BalmEditor &>(*own);
+    auto &ed = dynamic_cast<DamperEditor &>(*own);
     auto &g = ed.graphForTest();
     const auto a = g.nodeAt(1);
     drag(g, a, a + juce::Point<float>(60, -50));
@@ -456,9 +456,9 @@ static void window() {
     };
     g.select(1);
     r.p.set("b2on", 1);
-    r.p.set("b2type", balm::Bell);
+    r.p.set("b2type", damper::Bell);
     const bool bell = widthWorks();
-    r.p.set("b2type", balm::Tilt);
+    r.p.set("b2type", damper::Tilt);
     check(bell && !widthWorks(), "Width is greyed out for Tilt, which has none");
     ed.setSize(1680, 1140);
     check(snapshot(ed, 1).getWidth() == 1680, "it resizes");
@@ -477,8 +477,8 @@ static void cpu() {
         }
 }
 
-static Saved<BalmProcessor> savedProjects() {
-    using P = BalmProcessor;
+static Saved<DamperProcessor> savedProjects() {
+    using P = DamperProcessor;
     Saved<P> s;
     s.examples["changed"] = [](P &p) { scramble(p); };
     s.examples["preset"] = [](P &p) { p.loadPreset(factoryPresets()[2]); };
@@ -513,9 +513,9 @@ int main(int argc, char **argv) {
         b = mixOf(b, ring);
         for (int i = 0; i + 1600 <= b.getNumSamples(); i += 1600) {
             r.run(b, i, 1600, 400);
-            dynamic_cast<BalmEditor &>(*ed).tick();
+            dynamic_cast<DamperEditor &>(*ed).tick();
         }
-        std::cout << savePng(snapshot(*ed), dir.getChildFile("Balm - " + name + ".png")).getFullPathName() << "\n";
+        std::cout << savePng(snapshot(*ed), dir.getChildFile("Damper - " + name + ".png")).getFullPathName() << "\n";
         return 0;
     }
     for (auto [n, f] : {std::pair{"engine", engineChecks},

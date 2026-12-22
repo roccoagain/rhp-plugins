@@ -6,7 +6,7 @@
 #include <memory>
 #include <vector>
 
-namespace balm {
+namespace damper {
 struct Settings {
     float depth = 0.5f, detail = 0.5f, maxCut = 18, attack = 0.005f,
           release = 0.06f;                                            // 0..1, 0..1, dB, seconds, seconds
@@ -456,4 +456,4 @@ private:
             h[(size_t)i] = work[(size_t)i] * (i < taps - fade ? 1.f : (float)(taps - i) / (float)fade);
     }
 };
-} // namespace balm
+} // namespace damper

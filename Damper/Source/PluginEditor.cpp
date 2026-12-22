@@ -13,7 +13,7 @@ static const struct {
 static constexpr int panelY = 510, panelH = 212;
 static const char *const bandWords[]{"hz", "db", "q", "focus"};
 
-BalmEditor::BalmEditor(BalmProcessor &pr)
+DamperEditor::DamperEditor(DamperProcessor &pr)
     : Window(pr, 1120, 760), p(pr), graph(pr),
       depth(pr.state, "depth", "Depth", "How hard it cuts. Turn it up until the harshness goes, then back a little."),
       detail(pr.state, "detail", "Detail",
@@ -43,9 +43,10 @@ BalmEditor::BalmEditor(BalmProcessor &pr)
     add({&graph, &depth, &detail,    &maxCut,  &attack, &release, &detailTilt, &speedTilt, &link, &mix,
          &trim,  &type,  &removeBtn, &presets, &mode,   &ms,      &external,   &delta,     &live, &bypass});
     rhp::connect(presets, p, [this](const juce::String &s) { say(s); });
-    help(presets.name, "Presets, named by the problem they fix. Pick the closest, then adjust Depth.");
-    help(graph, "Drag a square up to cut more there, down to cut less. Scroll to change its width. It changes where "
-                "Balm works, not the tone.");
+    help(
+        graph,
+        "Drag a square up to cut more there, down to cut less. Double-click to add or remove one. Scroll to change its "
+        "width.");
     type.addItemList({"Bell", "Low cut", "High cut", "Low shelf", "High shelf", "Only here", "Tilt"}, 1);
     help(type,
          "Low cut and High cut leave everything past them alone. Only here works on one region and ignores the rest.");
@@ -71,9 +72,9 @@ BalmEditor::BalmEditor(BalmProcessor &pr)
     tick();
     startTimerHz(30);
 }
-BalmEditor::~BalmEditor() { stopTimer(); }
+DamperEditor::~DamperEditor() { stopTimer(); }
 
-void BalmEditor::showBand() {
+void DamperEditor::showBand() {
     const int b = graph.selected();
     if (b == shownBand)
         return;
@@ -94,8 +95,8 @@ void BalmEditor::showBand() {
 }
 
 // Layout and painting
-void BalmEditor::layout() {
-    presets.setBounds(112, 12, 526, 30);
+void DamperEditor::layout() {
+    presets.setBounds(128, 12, 510, 30);
     graph.setBounds(graphBox.getX() + 4, 88, graphBox.getWidth() - 8, 350);
     type.setBounds(98, 460, 116, 28);
     removeBtn.setBounds(1020, 460, 74, 28);
@@ -123,7 +124,7 @@ void BalmEditor::layout() {
     live.setBounds(1004, by, 90, 28);
     bypass.setBounds(W - 90, 12, 74, 30);
 }
-void BalmEditor::draw(juce::Graphics &g) {
+void DamperEditor::draw(juce::Graphics &g) {
     using J = juce::Justification;
     auto text = [&](const juce::String &s, int x, int y, int w, int h, float size, juce::Colour k, bool bold = false,
                     J j = J::centredLeft) {
@@ -133,45 +134,34 @@ void BalmEditor::draw(juce::Graphics &g) {
     };
     g.setColour(col::text);
     g.setFont(Look::figures(25));
-    g.drawText("Balm", 18, 10, 90, 34, J::left);
-    g.setColour(col::dim);
-    g.setFont(Look::text(14));
-    g.drawFittedText(p.presetNote(), {652, 8, 364, 38}, J::centredLeft, 2, 1.f);
+    g.drawText("Damper", 18, 10, 106, 34, J::left);
     ::draw::panel(g, graphBox.toFloat());
     text("Where", 26, 60, 60, 24, 17, col::text, true);
-    text("Drag the squares up to cut more there, down to cut less. Double-click to add or remove one.", 92, 60, 760, 24,
-         14, col::dim);
-    text("In " ACCENT_NAME ": what is being cut (dB)", 850, 60, 244, 24, 13, col::ion, false, J::centredRight);
     if (shownBand >= 0) {
         text("Band " + juce::String(shownBand + 1), 26, 460, 70, 28, 15, col::ion, true);
         int i = 0;
         for (auto *s : {"Frequency", "Sensitivity", "Width", "Focus"})
             text(s, 230 + 198 * i++, 444, 120, 18, 12, col::dim);
-    } else
-        text("Double-click the graph to add a band.", 26, 460, 400, 28, 14, col::dim);
+    }
     for (auto &q : panels) {
         ::draw::panel(g, {(float)q.x, (float)panelY, (float)q.w, (float)panelH});
         text(q.title, q.x + 10, panelY + 6, q.w - 20, 24, 16, col::text, true);
     }
-    text("Right = more in the highs", panels[2].x, panelY + panelH - 38, panels[2].w, 28, 12, col::dim, false,
-         J::centred);
-    text(juce::String("Longer = gentler"), panels[1].x, panelY + panelH - 38, panels[1].w, 28, 12, col::dim, false,
-         J::centred);
     text(helpText, 18, 729, W - 240, 24, 14, col::dim);
     const double rate = p.getSampleRate();
     text(rate > 0 ? "Delay " + juce::String(juce::roundToInt(p.getLatencySamples() / rate * 1000)) + " ms"
                   : juce::String(),
          W - 216, 729, 198, 24, 14, col::dim, false, J::centredRight);
 }
-void BalmEditor::tick() {
+void DamperEditor::tick() {
     const auto bands = p.bands();
     if (const int b = graph.selected();
         b < 0 || !bands[(size_t)b].on) { // the band went away (preset, undo): pick another
         int next = -1;
-        for (int i = 0; i < balm::maxBands; ++i)
+        for (int i = 0; i < damper::maxBands; ++i)
             if (bands[(size_t)i].on) {
                 next = i;
-                if (bands[(size_t)i].type != balm::LowCut)
+                if (bands[(size_t)i].type != damper::LowCut)
                     break;
             }
         if (next != b)
@@ -179,26 +169,26 @@ void BalmEditor::tick() {
     }
     graph.refresh();
     if (shownBand >= 0) {
-        bandSliders[1].setEnabled(balm::hasGain(bands[(size_t)shownBand].type));
-        bandSliders[2].setEnabled(balm::hasWidth(bands[(size_t)shownBand].type));
+        bandSliders[1].setEnabled(damper::hasGain(bands[(size_t)shownBand].type));
+        bandSliders[2].setEnabled(damper::hasWidth(bands[(size_t)shownBand].type));
     }
     for (int i : {1, 2})
         bandSliders[i].setAlpha(bandSliders[i].isEnabled() ? 1.f : 0.35f);
+    if (const auto note = p.presetNote(); note != shownNote)
+        help(presets.name, shownNote = note);
     presets.show(p.presetName(), p.edited(), p.canUndo(), p.canRedo());
 
     juce::String h = message();
     if (h.isNotEmpty()) {
     } else if (p.value("external") > 0.5f && !p.sidechainConnected)
-        h = "Sidechain is on, but nothing is connected to it. Choose a source in your DAW; until then Balm listens to "
-            "this track.";
+        h = "Sidechain is on, but nothing is connected to it. Choose a source in your DAW; until then Damper "
+            "listens to this track.";
     else if (p.value("external") > 0.5f && p.sidechainQuietFor > 3)
         h = "The sidechain is silent, so nothing is cut. If it should be playing, check its source in your DAW.";
     else if (p.value("delta") > 0.5f)
         h = "You are hearing only what is being removed. Turn off Hear cuts when you are done.";
     if (h.isEmpty())
         h = helpUnderMouse();
-    if (h.isEmpty())
-        h = "Choose a preset, turn Depth up until the harshness goes, then press Hear cuts to check what is removed.";
     helpText = h;
     body.repaint();
 }

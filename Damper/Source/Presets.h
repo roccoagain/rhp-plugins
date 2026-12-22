@@ -4,7 +4,7 @@
 // Named by the problem they fix or the technique. Values are in each parameter's own units; anything not listed goes
 // back to its default.
 inline const std::vector<rhp::Preset> &factoryPresets() {
-    using B = balm::BandType;
+    using B = damper::BandType;
     static const std::vector<rhp::Preset> all{
         {"", "Start", "A gentle all-round setting. Turn Depth until the harshness goes.", {}},
         {"Fix",

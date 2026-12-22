@@ -2,11 +2,11 @@
 #include "../PluginProcessor.h"
 #include <Widgets.h>
 
-// The big picture: the sound (grey), what is being cut (the accent, hanging from the top), and where Balm listens
+// The big picture: the sound (grey), what is being cut (the accent, hanging from the top), and where Damper listens
 // (white line with draggable bands).
 class GraphView : public juce::Component {
 public:
-    explicit GraphView(BalmProcessor &);
+    explicit GraphView(DamperProcessor &);
     void paint(juce::Graphics &) override;
     void mouseDown(const juce::MouseEvent &) override;
     void mouseDrag(const juce::MouseEvent &) override;
@@ -33,10 +33,10 @@ private:
     float dbOf(float y) const;
     int hit(juce::Point<float>) const;
 
-    BalmProcessor &p;
+    DamperProcessor &p;
     int chosen = 1, over = -1, held = -1;
     juce::Point<float> grab;
-    std::array<float, balm::gridSize> level{}, cut{};
-    std::array<float, balm::gridSize> peak{};
+    std::array<float, damper::gridSize> level{}, cut{};
+    std::array<float, damper::gridSize> peak{};
     juce::uint32 lastWheel = 0;
 };

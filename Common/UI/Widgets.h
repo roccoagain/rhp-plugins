@@ -107,7 +107,7 @@ struct PresetBar : juce::Component {
     std::function<bool(const juce::File &)> load, save; // the user's own presets; false if it failed
     std::function<void(const juce::String &)> say;      // shows a message to the user
     juce::File folder;
-    juce::String extension, newName; // e.g. "balm", "My preset"
+    juce::String extension, newName; // e.g. "damper", "My preset"
     juce::TextButton name, prev{"<"}, next{">"}, saveBtn{"Save"}, undoBtn{"Undo"}, redoBtn{"Redo"};
 
 private:

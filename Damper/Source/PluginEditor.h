@@ -3,10 +3,10 @@
 
 // The window: presets at the top, the picture with its bands, then left to right: how much, how fast, lows against
 // highs, stereo, output.
-class BalmEditor : public ui::Window, private juce::Timer {
+class DamperEditor : public ui::Window, private juce::Timer {
 public:
-    explicit BalmEditor(BalmProcessor &);
-    ~BalmEditor() override;
+    explicit DamperEditor(DamperProcessor &);
+    ~DamperEditor() override;
     void tick();
     GraphView &graphForTest() { return graph; }
     juce::Component &bodyForTest() { return body; }
@@ -17,7 +17,7 @@ private:
     void draw(juce::Graphics &) override;
     void showBand(); // points the band strip at the selected band
 
-    BalmProcessor &p;
+    DamperProcessor &p;
     GraphView graph;
     ui::PresetBar presets;
     ui::Knob depth, detail, maxCut, attack, release, detailTilt, speedTilt, link, mix, trim;
@@ -29,6 +29,6 @@ private:
     juce::Slider bandSliders[4];
     std::unique_ptr<ui::State::SliderAttachment> bandLinks[4];
     int shownBand = -2;
-    juce::String helpText;
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BalmEditor)
+    juce::String helpText, shownNote;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DamperEditor)
 };

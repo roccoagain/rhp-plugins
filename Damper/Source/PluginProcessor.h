@@ -2,20 +2,20 @@
 #include "Engine.h"
 #include "Presets.h"
 
-class BalmProcessor : public rhp::PresetProcessor,
-                      private juce::AudioProcessorValueTreeState::Listener,
-                      private juce::AsyncUpdater {
+class DamperProcessor : public rhp::PresetProcessor,
+                        private juce::AudioProcessorValueTreeState::Listener,
+                        private juce::AsyncUpdater {
 public:
-    BalmProcessor();
-    ~BalmProcessor() override;
+    DamperProcessor();
+    ~DamperProcessor() override;
     void prepareToPlay(double, int) override;
     void reset() override { engine.reset(); }
     void processBlock(juce::AudioBuffer<float> &, juce::MidiBuffer &) override;
     juce::AudioProcessorEditor *createEditor() override;
     double getTailLengthSeconds() const override { return 0.1; }
 
-    const balm::Engine::View &view() const { return engine.view; }
-    balm::Bands bands() const;
+    const damper::Engine::View &view() const { return engine.view; }
+    damper::Bands bands() const;
     static juce::String bandId(int band, const char *what) { return "b" + juce::String(band + 1) + what; }
     std::atomic<bool> sidechainConnected{false};
     // Hosts can hand over a connected sidechain that nothing plays into, so this is worth telling the user.
@@ -25,12 +25,12 @@ private:
     void parameterChanged(const juce::String &, float) override;
     void handleAsyncUpdate() override;
 
-    balm::Engine engine;
+    damper::Engine engine;
     struct BandPointers {
         std::atomic<float> *on, *type, *hz, *db, *q, *focus;
     };
-    std::array<BandPointers, balm::maxBands> pBands{};
+    std::array<BandPointers, damper::maxBands> pBands{};
     std::atomic<float> *pDepth, *pDetail, *pMode, *pMaxCut, *pAttack, *pRelease, *pDetailTilt, *pSpeedTilt, *pLink,
         *pMs, *pExternal, *pMix, *pTrim, *pDelta, *pLive, *pBypass;
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BalmProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DamperProcessor)
 };

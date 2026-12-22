@@ -1,4 +1,6 @@
-# Balm
+# Damper
+Called Balm until 0.1.1. The codes `Balm`/`Blm1` and the state name `BALM` stay, because saved projects need them.
+
 Finds resonances that stick out and turns down only those, only while they happen (the same job as oeksound's soothe; own design and code).
 - Keep everything in this folder: `Previews/`, `Renders/`, `build/tmp/`. Only an approved install goes elsewhere.
 - `Source/Engine.h` is all the DSP. Each frame: spectrum -> band levels on a log grid -> how far each point rises above its two-octave surroundings -> cut in dB -> attack/release.
