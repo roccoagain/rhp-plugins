@@ -68,7 +68,6 @@ void DeadTimeEditor::setUpTop() {
     help(b.name, "Presets, grouped by technique. Pick one to hear it, then draw on it to make it yours.");
     help(b.next, "The next preset. Keep clicking to try them all while the song plays.");
     help(b.saveBtn, "Saves both curves as your own preset. It shows up at the bottom of the preset menu.");
-    help(b.undoBtn, "Takes back the last drawing or preset change.");
 }
 void DeadTimeEditor::setUpTools() {
     const char *modeHelp[]{"Add, move and bend points.",
