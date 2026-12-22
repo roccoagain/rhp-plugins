@@ -1,7 +1,6 @@
 #include "GraphView.h"
 
-static constexpr float sensRange = 26,
-                       cutRange = 24; // dB from the middle line to the edge; dB from the top to the bottom for cuts
+static constexpr float sensRange = 26; // dB from the middle line to the edge
 
 GraphView::GraphView(BalmProcessor &pr) : p(pr) { level.fill(-120); }
 float GraphView::xOf(float hz) const {
@@ -142,7 +141,9 @@ void GraphView::paint(juce::Graphics &g) {
         g.drawText(hz >= 1000 ? juce::String(hz / 1000, 0) + "k" : juce::String(hz, 0), (int)x - 24,
                    (int)r.getBottom() + 3, 48, 16, J::centred);
     }
-    for (int d = 0; d <= 18; d += 6) { // cuts, on the right
+    // For cuts, dB from the top to the bottom. Room for whatever Max cut allows.
+    const float cutRange = std::max(24.f, p.value("maxcut") * 10 / 9);
+    for (int d = 0; (float)d < cutRange - 3; d += 6) { // cuts, on the right
         const float y = r.getY() + (float)d / cutRange * r.getHeight();
         g.setColour(col::raised);
         g.drawHorizontalLine((int)y, r.getX(), r.getRight());

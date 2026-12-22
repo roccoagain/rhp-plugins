@@ -97,6 +97,44 @@ static void engineChecks() {
         check(finite(go({}, bad)), m + "recovers from bad samples");
         check(go({{"depth", 100}, {"mode", 1}}, silence(1)).getMagnitude(0, 48000) < 1e-9, m + "silence stays silent");
     }
+    // The first beat of a song must not be faded in, at the start or after the host resets.
+    for (int live : {0, 1}) {
+        Rig r(fs);
+        r.set("live", (float)live);
+        r.set("depth", 0);
+        const auto hit = make(fs, 0.5, 2, [](double t, int) { return 0.5f * (float)std::cos(tau * 1000 * t); });
+        const auto fresh = r.process(hit);
+        r.p.reset();
+        const auto again = r.process(hit);
+        const int lat = r.p.getLatencySamples();
+        check(errDb(hit, fresh, lat, 0) < -100 && errDb(hit, again, lat, 0) < -100,
+              juce::String(live ? "No latency" : "Normal") +
+                  ": the first samples play at full level, also after a reset");
+    }
+    // Mid/Side switches in place: nothing drops out, whatever is being cut.
+    {
+        Rig still(fs), moved(fs);
+        for (auto *q : {&still, &moved})
+            q->set("depth", 0);
+        auto p = in, q = in;
+        still.run(p, 512);
+        for (int i = 0; i + 4800 <= q.getNumSamples(); i += 4800) {
+            moved.set("ms", (float)((i / 4800) % 2));
+            moved.run(q, i, 4800, 480);
+        }
+        check(difference(p, q) < 1e-5, "Normal: switching Mid/Side leaves no gap");
+        Rig cutting(fs);
+        flat(cutting);
+        cutting.set("depth", 100);
+        cutting.set("link", 0);
+        auto t = make(fs, 2, 2, [](double s, int c) { return c == 0 ? 0.4f * (float)std::sin(tau * 300 * s) : 0.f; });
+        for (int i = 0; i < 96000; i += 4800) {
+            cutting.set("ms", (float)((i / 4800) % 2));
+            cutting.run(t, i, 4800, 480);
+        }
+        check(biggestStep(t, 9600) < 0.03, "Normal: switching Mid/Side while cutting does not click (" +
+                                               juce::String(biggestStep(t, 9600), 3) + ")");
+    }
     Rig r(fs);
     auto x = tone(300, 3, 0.4f);
     r.run(x, 0, 48000, 512);
@@ -163,6 +201,14 @@ static void sound() {
                      away = cutAt({{"b1on", 1}, {"b1hz", 9000}});
         check(up < at - 1 && dn > -1 && away > -0.5, m + "a band up cuts more (" + n1(up) + "), down less (" + n1(dn) +
                                                          "), Low cut above it none (" + n1(away) + ")");
+        // Two "Only here" bands work in both places, and nowhere else
+        const double
+            both = cutAt(
+                {{"depth", 80}, {"b1on", 1}, {"b1type", 5}, {"b1hz", 3000}, {"b2on", 1}, {"b2type", 5}, {"b2hz", 300}}),
+            neither = cutAt(
+                {{"depth", 80}, {"b1on", 1}, {"b1type", 5}, {"b1hz", 9000}, {"b2on", 1}, {"b2type", 5}, {"b2hz", 300}});
+        check(both < -5 && neither > -0.5,
+              m + "two Only here bands open two regions (" + n1(both) + ", outside them " + n1(neither) + ")");
         // Detail: how much of the neighbourhood goes with the tone
         const double wide = change(in, go({{"detail", 5}, {"depth", 90}}, in), 3300, 3500),
                      narrow = change(in, go({{"detail", 95}, {"depth", 90}}, in), 3300, 3500);
@@ -229,6 +275,28 @@ static void sound() {
     check(most - least < 2, "about the same cut at 44.1, 48, 96 and 192 kHz: " + list);
 }
 
+static void bandChecks() {
+    kit::section("Bands");
+    balm::Bands one{}, two{};
+    one[0] = {true, balm::OnlyHere, 3000, 0, 1, -1};
+    check(std::abs(balm::sensitivityDb(one, 300, 0) - balm::bandDb(one[0], 300)) < 0.01 &&
+              balm::sensitivityDb(one, 300, 1) == 0,
+          "Only here with Focus left limits the left and leaves the right alone");
+    two = one;
+    two[1] = {true, balm::OnlyHere, 300, 0, 1, 1};
+    check(balm::sensitivityDb(two, 300, 0) < -40 && balm::sensitivityDb(two, 300, 1) > -1 &&
+              balm::sensitivityDb(two, 3000, 1) < -40 && balm::sensitivityDb(two, 3000, 0) > -1,
+          "one focused left and one right each limit their own side");
+    float most = 0, last = 0;
+    for (int i = 0; i <= 2000; ++i) { // turning Focus never makes it jump
+        two[1].focus = (float)i / 1000 - 1;
+        const float now = std::pow(10.f, balm::sensitivityDb(two, 300, 0) / 20);
+        most = i > 0 ? std::max(most, std::abs(now - last)) : 0;
+        last = now;
+    }
+    check(most < 0.01f, "turning Focus moves it gradually");
+}
+
 static void plugin() {
     kit::section("Plugin");
     Rig r(fs);
@@ -259,6 +327,18 @@ static void plugin() {
     check(std::abs(u.p.value("depth") - 50) < 0.1 && !u.p.edited(), "undo");
     u.p.redo();
     check(std::abs(u.p.value("depth") - 90) < 0.1, "redo");
+    Rig k(fs, 4096, false);
+    layout(k.p, juce::AudioChannelSet::stereo(), juce::AudioChannelSet::stereo());
+    k.prepare();
+    Buf four(4, 48000);
+    four.clear();
+    for (int c = 0; c < 2; ++c)
+        four.copyFrom(c, 0, tone(1000, 1, 0.3f), c, 0, 48000);
+    k.run(four, 512);
+    const float waited = k.p.sidechainQuietFor;
+    four.clear();
+    k.run(four, 512);
+    check(waited > 0.9f && k.p.sidechainQuietFor == 0, "notices a silent sidechain, but only while the track plays");
     const auto f = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/test.balm");
     check(u.p.savePreset(f), "saves a preset");
     Rig v(fs);
@@ -296,6 +376,11 @@ static void window() {
     check(r.p.value("b2hz") > 3300 && r.p.value("b2db") > 3, "dragging a square moves the band");
     r.p.undo();
     check(std::abs(r.p.value("b2db")) < 0.1, "undo puts it back");
+    click(g, a);
+    check(r.p.canRedo() && !r.p.canUndo(), "only clicking a square is not a step, and keeps Redo");
+    drag(g, a, a + juce::Point<float>(30, 0));
+    check(r.p.canUndo() && !r.p.canRedo(), "moving it is one");
+    r.p.undo();
     const juce::Point<float> spot(g.xOf(500), a.y + 60);
     g.mouseDoubleClick(mouse(g, spot, spot, 2));
     check(r.p.bands()[3].on && std::abs(r.p.value("b4hz") - 500) < 10 && g.selected() == 3, "double-click adds a band");
@@ -362,6 +447,19 @@ static void window() {
     }
     r.p.undo();
     check(std::abs(r.p.value("b2hz") - was) < 1 && r.p.value("b2db") < 8, "changes made together are one step");
+    auto widthWorks = [&] {
+        ed.tick();
+        for (auto *c : ed.bodyForTest().getChildren())
+            if (auto *s = dynamic_cast<juce::Slider *>(c); s && s->getTitle() == "Width")
+                return s->isEnabled();
+        return false;
+    };
+    g.select(1);
+    r.p.set("b2on", 1);
+    r.p.set("b2type", balm::Bell);
+    const bool bell = widthWorks();
+    r.p.set("b2type", balm::Tilt);
+    check(bell && !widthWorks(), "Width is greyed out for Tilt, which has none");
     ed.setSize(1680, 1140);
     check(snapshot(ed, 1).getWidth() == 1680, "it resizes");
 }
@@ -421,6 +519,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     for (auto [n, f] : {std::pair{"engine", engineChecks},
+                        {"bands", bandChecks},
                         {"sound", sound},
                         {"plugin", plugin},
                         {"saved", saved},

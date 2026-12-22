@@ -126,6 +126,14 @@ void BalmProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
         for (int c = 0; c < 2; ++c)
             sc[c] = buffer.getReadPointer(getChannelIndexInProcessBlockBuffer(true, 1, std::min(c, sideChans - 1)));
     sidechainConnected = connected;
+    if (const int n = buffer.getNumSamples(); connected && n > 0) {
+        auto heard = [n](const float *x) {
+            const auto r = juce::FloatVectorOperations::findMinAndMax(x, n);
+            return std::max(-r.getStart(), r.getEnd()) > 1e-5f;
+        };
+        const bool waiting = chans > 0 && heard(buffer.getReadPointer(0)) && !heard(sc[0]) && !heard(sc[1]);
+        sidechainQuietFor = waiting ? sidechainQuietFor + (float)(n / getSampleRate()) : 0.f;
+    }
     if (chans > 0)
         engine.process(buffer.getArrayOfWritePointers(), connected ? sc : nullptr, chans, buffer.getNumSamples(), s);
 }

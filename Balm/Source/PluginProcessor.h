@@ -18,6 +18,8 @@ public:
     balm::Bands bands() const;
     static juce::String bandId(int band, const char *what) { return "b" + juce::String(band + 1) + what; }
     std::atomic<bool> sidechainConnected{false};
+    // Hosts can hand over a connected sidechain that nothing plays into, so this is worth telling the user.
+    std::atomic<float> sidechainQuietFor{0}; // seconds of this track playing without it
 
 private:
     void parameterChanged(const juce::String &, float) override;

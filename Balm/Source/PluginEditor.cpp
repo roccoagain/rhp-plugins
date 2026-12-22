@@ -178,9 +178,12 @@ void BalmEditor::tick() {
             graph.select(next);
     }
     graph.refresh();
-    if (shownBand >= 0)
+    if (shownBand >= 0) {
         bandSliders[1].setEnabled(balm::hasGain(bands[(size_t)shownBand].type));
-    bandSliders[1].setAlpha(bandSliders[1].isEnabled() ? 1.f : 0.35f);
+        bandSliders[2].setEnabled(balm::hasWidth(bands[(size_t)shownBand].type));
+    }
+    for (int i : {1, 2})
+        bandSliders[i].setAlpha(bandSliders[i].isEnabled() ? 1.f : 0.35f);
     presets.show(p.presetName(), p.edited(), p.canUndo(), p.canRedo());
 
     juce::String h = message();
@@ -188,6 +191,8 @@ void BalmEditor::tick() {
     } else if (p.value("external") > 0.5f && !p.sidechainConnected)
         h = "Sidechain is on, but nothing is connected to it. Choose a source in your DAW; until then Balm listens to "
             "this track.";
+    else if (p.value("external") > 0.5f && p.sidechainQuietFor > 3)
+        h = "The sidechain is silent, so nothing is cut. If it should be playing, check its source in your DAW.";
     else if (p.value("delta") > 0.5f)
         h = "You are hearing only what is being removed. Turn off Hear cuts when you are done.";
     if (h.isEmpty())

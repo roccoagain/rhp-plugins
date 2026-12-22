@@ -15,6 +15,7 @@ struct Band {
 };
 using Bands = std::array<Band, maxBands>;
 inline bool hasGain(int type) { return type != LowCut && type != HighCut && type != OnlyHere; }
+inline bool hasWidth(int type) { return type != Tilt; }
 
 inline float bandDb(const Band &b, float hz) {
     const float oct = std::log2(hz / b.hz);
@@ -43,13 +44,25 @@ inline float bandDb(const Band &b, float hz) {
     }
 }
 // Every band together, for channel 0 (left or mid) or 1 (right or side). ch < 0 ignores focus, for drawing.
+// Several "Only here" bands open several regions: at each frequency the one that lets the most through counts. One that
+// is focused away from this channel counts for less, down to nothing.
 inline float sensitivityDb(const Bands &bands, float hz, int ch) {
-    float sum = 0;
+    auto shareOf = [ch](const Band &b) {
+        return ch < 0 ? 1.f : std::clamp(ch == 0 ? 1 - b.focus : 1 + b.focus, 0.f, 1.f);
+    };
+    float sum = 0, most = 0, open = -1000;
     for (auto &b : bands)
-        if (b.on) {
-            const float share = ch < 0 ? 1 : std::clamp(ch == 0 ? 1 - b.focus : 1 + b.focus, 0.f, 1.f);
-            sum += share * bandDb(b, hz);
+        if (b.on && b.type == OnlyHere)
+            most = std::max(most, shareOf(b));
+    for (auto &b : bands)
+        if (const float share = b.on ? shareOf(b) : 0; share > 0) {
+            if (b.type == OnlyHere)
+                open = std::max(open, bandDb(b, hz) + 20 * std::log10(share / most));
+            else
+                sum += share * bandDb(b, hz);
         }
+    if (most > 0)
+        sum += most * open;
     return std::clamp(sum, -100.f, 36.f);
 }
 } // namespace balm
