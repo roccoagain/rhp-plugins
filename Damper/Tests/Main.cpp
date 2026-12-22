@@ -403,11 +403,11 @@ static void window() {
         return like(col::ion.withMultipliedBrightness(0.45f), 60)(c) || like(col::ion)(c);
     };
     const int cx = 20 + (int)g.xOf(3000);
-    const int hot = countPixels(im, {cx - 10, 94, 20, 60}, accent),
-              cold = countPixels(im, {20 + (int)g.xOf(700), 94 + 20, 20, 40}, accent);
+    const int hot = countPixels(im, {cx - 10, g.getY() + 6, 20, 60}, accent),
+              cold = countPixels(im, {20 + (int)g.xOf(700), g.getY() + 26, 20, 40}, accent);
     check(hot > 300 && cold < hot / 4,
           "the cut shows at 3 kHz (" + juce::String(hot) + " vs " + juce::String(cold) + ")");
-    const int whites = countPixels(im, {20 + (int)g.xOf(1000), 88 + (int)a.y - 6, 60, 12}, like(col::text));
+    const int whites = countPixels(im, {20 + (int)g.xOf(1000), g.getY() + (int)a.y - 6, 60, 12}, like(col::text));
     check(whites > 50, "the sensitivity line shows (" + juce::String(whites) + ")");
     if (auto *mode = kit::find<ui::Choice>(ed)) {
         mode->buttons[1]->onClick();
@@ -460,7 +460,19 @@ static void window() {
     const bool bell = widthWorks();
     r.p.set("b2type", damper::Tilt);
     check(bell && !widthWorks(), "Width is greyed out for Tilt, which has none");
-    ed.setSize(1680, 1140);
+    const juce::Rectangle<int> top{620, 8, 202, 38};
+    auto notices = [&] {
+        ed.tick();
+        return countPixels(snapshot(ed, 1), top, [](juce::Colour c) { return c.getBrightness() > 0.4f; });
+    };
+    const int quiet = notices();
+    r.p.set("external", 1);
+    r.p.sidechainConnected = false;
+    const int warned = notices();
+    savePng(snapshot(ed), juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/notice.png"));
+    r.p.set("external", 0);
+    check(quiet == 0 && warned > 50 && notices() == 0, "an unconnected sidechain is mentioned at the top, only then");
+    ed.setSize(1680, 897);
     check(snapshot(ed, 1).getWidth() == 1680, "it resizes");
 }
 

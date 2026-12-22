@@ -1,29 +1,25 @@
 #include "PluginEditor.h"
 #include <PresetMenu.h>
 
-static const juce::Rectangle<int> graphBox{16, 54, 1088, 446};
-static const struct {
-    const char *title;
-    int x, w;
-} panels[]{{"How much", 16, 312},
-           {"How fast", 338, 206},
-           {"Lows vs highs", 554, 206},
-           {"Stereo", 770, 122},
-           {"Output", 902, 202}};
-static constexpr int panelY = 510, panelH = 212;
+static const juce::Rectangle<int> graphBox{16, 54, 1088, 354};
+static const juce::Rectangle<int> row{16, 418, 1088, 164};
 static const char *const bandWords[]{"hz", "db", "q", "focus"};
 
+static ui::Knob::Options biggest() {
+    ui::Knob::Options o;
+    o.kind = ui::Knob::Kind::main;
+    return o;
+}
+
 DamperEditor::DamperEditor(DamperProcessor &pr)
-    : Window(pr, 1120, 760), p(pr), graph(pr),
-      depth(pr.state, "depth", "Depth", "How hard it cuts. Turn it up until the harshness goes, then back a little."),
+    : Window(pr, 1120, 598), p(pr), graph(pr),
+      depth(*pr.state.getParameter("depth"), "Depth",
+            "How hard it cuts. Turn it up until the harshness goes, then back a little.", biggest()),
       detail(pr.state, "detail", "Detail",
              "Low makes a few wide cuts. High makes many narrow ones, for single ringing tones."),
       maxCut(pr.state, "maxcut", "Max cut", "No frequency is ever turned down more than this."),
       attack(pr.state, "attack", "Attack", "How quickly a cut comes in. Longer lets the start of each hit through."),
       release(pr.state, "release", "Release", "How quickly a cut lets go. Longer is smoother."),
-      detailTilt(pr.state, "detailtilt", "Detail",
-                 "Right: narrower cuts in the highs, wider in the lows. Left: the opposite."),
-      speedTilt(pr.state, "speedtilt", "Speed", "Right: faster in the highs, slower in the lows. Left: the opposite."),
       link(pr.state, "link", "Link",
            "At 100 % both sides get the same cuts, so the image stays put. At 0 % each side is on its own."),
       mix(pr.state, "mix", "Mix", "Blends the original sound back in."),
@@ -31,7 +27,7 @@ DamperEditor::DamperEditor(DamperProcessor &pr)
       mode(*pr.state.getParameter("mode"),
            {{"Soft", "Cuts whatever sticks out, however loud or quiet the sound is. The transparent choice."},
             {"Hard", "Cuts more when the sound is louder, like a compressor. For heavier control and effects."}},
-           2, 6, 0),
+           1, 0, 6),
       ms(pr.state, "ms", "Mid/Side", "Works on the middle and the sides instead of left and right."),
       external(pr.state, "external", "Sidechain",
                "Listens to the sidechain input and cuts this track where that one is strong. Choose the source in your "
@@ -40,8 +36,8 @@ DamperEditor::DamperEditor(DamperProcessor &pr)
             "Plays only what is being removed. If you hear the good part of the sound, turn Depth down."),
       live(pr.state, "live", "No latency", "For recording and playing live. Off sounds cleaner; on has no delay."),
       bypass(pr.state, "bypass", "Bypass", "Plays the original sound.") {
-    add({&graph, &depth, &detail,    &maxCut,  &attack, &release, &detailTilt, &speedTilt, &link, &mix,
-         &trim,  &type,  &removeBtn, &presets, &mode,   &ms,      &external,   &delta,     &live, &bypass});
+    add({&graph, &depth, &detail, &maxCut, &attack, &release, &link, &mix, &trim, &type, &removeBtn, &presets, &mode,
+         &ms, &external, &delta, &live, &bypass});
     rhp::connect(presets, p, [this](const juce::String &s) { say(s); });
     help(
         graph,
@@ -96,33 +92,39 @@ void DamperEditor::showBand() {
 
 // Layout and painting
 void DamperEditor::layout() {
-    presets.setBounds(128, 12, 510, 30);
-    graph.setBounds(graphBox.getX() + 4, 88, graphBox.getWidth() - 8, 350);
-    type.setBounds(98, 460, 116, 28);
-    removeBtn.setBounds(1020, 460, 74, 28);
+    presets.setBounds(128, 12, 480, 30);
+    graph.setBounds(graphBox.getX() + 4, 62, graphBox.getWidth() - 8, 284);
+    type.setBounds(98, 368, 116, 28);
+    removeBtn.setBounds(1020, 368, 74, 28);
     for (int i = 0; i < 4; ++i)
-        bandSliders[i].setBounds(226 + i * 198, 462, 186, 28);
-    const int ky = panelY + 36, kh = 126, by = panelY + panelH - 38, kw = 94;
-    auto place = [&](int panel, std::initializer_list<ui::Knob *> knobs) {
-        const auto &q = panels[panel];
-        const int n = (int)knobs.size(), gap = (q.w - n * kw) / (n + 1);
-        int x = q.x + gap;
-        for (auto *k : knobs) {
-            k->setBounds(x, ky, kw, kh);
-            x += kw + gap;
-        }
-    };
-    place(0, {&depth, &detail, &maxCut});
-    place(1, {&attack, &release});
-    place(2, {&detailTilt, &speedTilt});
-    place(4, {&mix, &trim});
-    link.setBounds(panels[3].x + 21, ky - 4, 80, 98);
-    mode.setBounds(26, by, 292, 28);
-    ms.setBounds(panels[3].x + 10, by - 34, 102, 28);
-    external.setBounds(panels[3].x + 10, by, 102, 28);
-    delta.setBounds(912, by, 88, 28);
-    live.setBounds(1004, by, 90, 28);
+        bandSliders[i].setBounds(226 + i * 198, 370, 186, 28);
+    // One row, evenly spaced, with Depth the biggest. Buttons stand beside the knobs they go with, two high, level with
+    // the dials. The tilts are not here: they are rarely needed, and the DAW still lists them.
+    const int kh = 126, kw = 82, bh = 30, ky = row.getCentreY() - kh / 2, by = ky + 63 - bh - 3;
+    juce::Component sides; // stands for Mid/Side over Sidechain
+    const std::pair<juce::Component *, int> items[]{{&depth, 124}, {&mode, 72},    {&detail, kw}, {&maxCut, kw},
+                                                    {&attack, kw}, {&release, kw}, {&link, kw},   {&sides, 92},
+                                                    {&mix, kw},    {&trim, kw}};
+    int used = 0;
+    for (auto &[c, w] : items)
+        used += w;
+    const float gap = (float)(row.getWidth() - used) / (float)(std::size(items) + 1);
+    float x = (float)row.getX() + gap;
+    for (auto &[c, w] : items) {
+        if (c == &depth)
+            c->setBounds(juce::roundToInt(x), row.getY() + 8, w, row.getHeight() - 16);
+        else if (w == kw)
+            c->setBounds(juce::roundToInt(x), ky, w, kh);
+        else
+            c->setBounds(juce::roundToInt(x), by, w, 2 * bh + 6);
+        x += (float)w + gap;
+    }
+    ms.setBounds(sides.getBounds().removeFromTop(bh));
+    external.setBounds(sides.getBounds().removeFromBottom(bh));
+    // For the whole plugin, at the top.
     bypass.setBounds(W - 90, 12, 74, 30);
+    live.setBounds(W - 192, 12, 96, 30);
+    delta.setBounds(W - 288, 12, 90, 30);
 }
 void DamperEditor::draw(juce::Graphics &g) {
     using J = juce::Justification;
@@ -136,22 +138,16 @@ void DamperEditor::draw(juce::Graphics &g) {
     g.setFont(Look::figures(25));
     g.drawText("Damper", 18, 10, 106, 34, J::left);
     ::draw::panel(g, graphBox.toFloat());
-    text("Where", 26, 60, 60, 24, 17, col::text, true);
     if (shownBand >= 0) {
-        text("Band " + juce::String(shownBand + 1), 26, 460, 70, 28, 15, col::ion, true);
+        text("Band " + juce::String(shownBand + 1), 26, 368, 70, 28, 15, col::ion, true);
         int i = 0;
         for (auto *s : {"Frequency", "Sensitivity", "Width", "Focus"})
-            text(s, 230 + 198 * i++, 444, 120, 18, 12, col::dim);
+            text(s, 230 + 198 * i++, 352, 120, 18, 12, col::dim);
     }
-    for (auto &q : panels) {
-        ::draw::panel(g, {(float)q.x, (float)panelY, (float)q.w, (float)panelH});
-        text(q.title, q.x + 10, panelY + 6, q.w - 20, 24, 16, col::text, true);
-    }
-    text(helpText, 18, 729, W - 240, 24, 14, col::dim);
-    const double rate = p.getSampleRate();
-    text(rate > 0 ? "Delay " + juce::String(juce::roundToInt(p.getLatencySamples() / rate * 1000)) + " ms"
-                  : juce::String(),
-         W - 216, 729, 198, 24, 14, col::dim, false, J::centredRight);
+    ::draw::panel(g, row.toFloat());
+    g.setColour(col::dim);
+    g.setFont(Look::text(13));
+    g.drawFittedText(notice, {620, 8, 202, 38}, J::centredLeft, 2, 0.8f);
 }
 void DamperEditor::tick() {
     const auto bands = p.bands();
@@ -174,21 +170,14 @@ void DamperEditor::tick() {
     }
     for (int i : {1, 2})
         bandSliders[i].setAlpha(bandSliders[i].isEnabled() ? 1.f : 0.35f);
-    if (const auto note = p.presetNote(); note != shownNote)
-        help(presets.name, shownNote = note);
     presets.show(p.presetName(), p.edited(), p.canUndo(), p.canRedo());
 
-    juce::String h = message();
-    if (h.isNotEmpty()) {
-    } else if (p.value("external") > 0.5f && !p.sidechainConnected)
-        h = "Sidechain is on, but nothing is connected to it. Choose a source in your DAW; until then Damper "
-            "listens to this track.";
-    else if (p.value("external") > 0.5f && p.sidechainQuietFor > 3)
-        h = "The sidechain is silent, so nothing is cut. If it should be playing, check its source in your DAW.";
-    else if (p.value("delta") > 0.5f)
-        h = "You are hearing only what is being removed. Turn off Hear cuts when you are done.";
-    if (h.isEmpty())
-        h = helpUnderMouse();
-    helpText = h;
+    notice = message();
+    if (notice.isEmpty() && p.value("external") > 0.5f) {
+        if (!p.sidechainConnected)
+            notice = "No sidechain connected";
+        else if (p.sidechainQuietFor > 3)
+            notice = "The sidechain is silent";
+    }
     body.repaint();
 }

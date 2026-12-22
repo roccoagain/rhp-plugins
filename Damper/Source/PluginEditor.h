@@ -1,8 +1,8 @@
 #pragma once
 #include "UI/GraphView.h"
 
-// The window: presets at the top, the picture with its bands, then left to right: how much, how fast, lows against
-// highs, stereo, output.
+// The window: presets at the top, the picture with its bands, then one row, left to right: how much, how fast,
+// stereo, output.
 class DamperEditor : public ui::Window, private juce::Timer {
 public:
     explicit DamperEditor(DamperProcessor &);
@@ -20,7 +20,7 @@ private:
     DamperProcessor &p;
     GraphView graph;
     ui::PresetBar presets;
-    ui::Knob depth, detail, maxCut, attack, release, detailTilt, speedTilt, link, mix, trim;
+    ui::Knob depth, detail, maxCut, attack, release, link, mix, trim;
     ui::Choice mode;
     ui::Switch ms, external, delta, live, bypass;
     juce::ComboBox type;
@@ -29,6 +29,6 @@ private:
     juce::Slider bandSliders[4];
     std::unique_ptr<ui::State::SliderAttachment> bandLinks[4];
     int shownBand = -2;
-    juce::String helpText, shownNote;
+    juce::String notice; // at the top, only when something needs saying
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DamperEditor)
 };
