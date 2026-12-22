@@ -1,0 +1,3 @@
+# Common/ has no build of its own, so clangd borrows a plugin's compile commands
+CompileFlags:
+  CompilationDatabase: ../Balm/build

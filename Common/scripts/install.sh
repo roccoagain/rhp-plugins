@@ -3,7 +3,7 @@
 # Usage: install.sh <plugin folder> <CMake target> <format>...   e.g. install.sh DeadTime DeadTime AU VST3
 set -e
 DIR="$(cd "$1" && pwd)"; T="$2"; shift 2; cd "$DIR"
-[ -f build/build.ninja ] || cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
+[ -f build/build.ninja ] || cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build --target $(printf "${T}_%s " "$@")
 P="$HOME/Library/Audio/Plug-Ins"
 for F in "$@"; do
