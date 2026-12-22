@@ -145,6 +145,43 @@ inline Buf music(double rate, double sec, float gain) {
     return b;
 }
 
+// A made-up singer: one MIDI note after another, each noteSec long, on an "ah" vowel with fixed formants. consonants
+// puts 60 ms of "s" noise at the start of every note; vibrato is in semitones; amp is the peak.
+inline Buf voice(const std::vector<double> &notes, double noteSec, double rate = 48000, bool consonants = false,
+                 double vibrato = 0, float amp = 0.3f) {
+    Buf b(2, (int)(rate * noteSec * (double)notes.size()));
+    const double formants[4][3]{{700, 90, 1}, {1150, 110, 0.6}, {2600, 160, 0.35}, {3400, 220, 0.2}};
+    double z[4][2]{}, phase = 0, last = 0;
+    juce::Random r(5);
+    for (int i = 0; i < b.getNumSamples(); ++i) {
+        const double t = i / rate, u = std::fmod(t, noteSec);
+        const double note =
+            notes[std::min(notes.size() - 1, (size_t)(t / noteSec))] + vibrato * std::sin(tau * 5.5 * t);
+        phase += 440 * std::exp2((note - 69) / 12) / rate;
+        phase -= std::floor(phase);
+        // Glottal flow: opens slowly, closes fast. Its slope excites the formants.
+        const double flow = phase < 0.6    ? 0.5 - 0.5 * std::cos(pi * phase / 0.6)
+                            : phase < 0.75 ? std::cos(pi / 2 * (phase - 0.6) / 0.15)
+                                           : 0;
+        const double push = (flow - last) * rate / 48000;
+        last = flow;
+        double y = 0;
+        for (int k = 0; k < 4; ++k) {
+            const double q = std::exp(-pi * formants[k][1] / rate), w = tau * formants[k][0] / rate;
+            const double v = push + 2 * q * std::cos(w) * z[k][0] - q * q * z[k][1];
+            z[k][1] = z[k][0];
+            z[k][0] = v;
+            y += formants[k][2] * v * std::sin(w) * (1 - q) * 20;
+        }
+        const double s = consonants && u < 0.06 ? 1 : 0;
+        const double out = s > 0 ? 0.03 * (r.nextDouble() * 2 - 1) : y * std::min(1.0, u / 0.01);
+        b.setSample(0, i, (float)out);
+        b.setSample(1, i, (float)out);
+    }
+    b.applyGain(amp / std::max(1e-6f, b.getMagnitude(0, b.getNumSamples())));
+    return b;
+}
+
 // ============================================================ Measurements
 inline double db(double x) { return 20 * std::log10(std::max(x, 1e-9)); }
 inline double peakDb(const Buf &b, int from = 0, int n = -1) {
@@ -172,6 +209,34 @@ inline double amplitudeAt(const Buf &b, double hz, int from, int n, double rate 
 // The same in dB: 0 = a full-scale sine.
 inline double levelAt(const Buf &b, double hz, int from, int n, double rate = 48000, int ch = 0) {
     return 20 * std::log10(amplitudeAt(b, hz, from, n, rate, ch) + 1e-12);
+}
+
+// Pitch of one voice or instrument as a MIDI note (69 = A at 440 Hz), by autocorrelation. 0 if there is no clear pitch.
+inline double pitchAt(const Buf &b, int from, int n, double rate = 48000, int ch = 0, double lo = 50,
+                      double hi = 1500) {
+    const int top = (int)(rate / lo) + 2, bottom = std::max(2, (int)(rate / hi));
+    std::vector<double> r((size_t)top + 1, 0.0);
+    auto *x = b.getReadPointer(ch) + from;
+    double best = 0;
+    for (int lag = bottom - 1; lag <= top; ++lag) {
+        double xy = 0, xx = 1e-12, yy = 1e-12;
+        for (int i = 0; i < n - top; ++i) {
+            xy += (double)x[i] * x[i + lag];
+            xx += (double)x[i] * x[i];
+            yy += (double)x[i + lag] * x[i + lag];
+        }
+        r[(size_t)lag] = xy / std::sqrt(xx * yy);
+        if (lag >= bottom)
+            best = std::max(best, r[(size_t)lag]);
+    }
+    if (best < 0.5)
+        return 0;
+    for (int lag = bottom; lag < top; ++lag) { // the shortest lag that is nearly as good as the best
+        const double a = r[(size_t)lag - 1], m = r[(size_t)lag], c = r[(size_t)lag + 1];
+        if (m > best * 0.93 && m >= a && m >= c)
+            return 69 + 12 * std::log2(rate / (lag + 0.5 * (a - c) / (a - 2 * m + c - 1e-15)) / 440);
+    }
+    return 0;
 }
 
 // Gain the processing applied around time t, from peaks: out vs in, in dB.
@@ -424,11 +489,14 @@ struct Playhead : juce::AudioPlayHead {
     bool playing = true;
     double ppq = 0, bpm = 120;
     int num = 4, den = 4;
+    double rate = 0; // set by Host::prepare: the position is then also given in samples, as if the tempo never changed
     juce::Optional<PositionInfo> getPosition() const override {
         PositionInfo i;
         i.setIsPlaying(playing);
         i.setBpm(bpm);
         i.setPpqPosition(ppq);
+        if (rate > 0)
+            i.setTimeInSamples((juce::int64)std::llround(ppq * 60 / bpm * rate));
         i.setTimeSignature(TimeSignature{num, den});
         const double bar = num * 4.0 / den;
         i.setPpqPositionOfLastBarStart(bar * std::floor(ppq / bar + 1.0e-9));
@@ -483,6 +551,7 @@ template <class P> struct Host {
             prepare();
     }
     void prepare() {
+        head.rate = rate;
         p.setPlayHead(&head);
         p.setRateAndBufferSizeDetails(rate, maxBlock);
         p.prepareToPlay(rate, maxBlock);

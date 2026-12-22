@@ -16,7 +16,7 @@ static const char *usage = R"(Usage (through the plugin's render.sh):
   render.sh compare <a> <b>       report and picture for two files you already have (e.g. your master vs a reference)
   render.sh presets               list built-in presets
   render.sh params                list parameters: ID, range, default
-<in> is a WAV, AIFF or FLAC file, or demo:music / demo:beat / demo:sweep / demo:noise.
+<in> is a WAV, AIFF or FLAC file, or demo:music / demo:beat / demo:sweep / demo:noise / demo:voice.
 Options:
   --preset NAME      a built-in preset
   --set ID=VALUE     a parameter in its own units (dB, %, Hz) or as text for choices; repeat for more
@@ -51,6 +51,8 @@ static Buf load(const juce::String &what, double &rate, double seconds) {
         return kit::sweep(20, 20000, seconds, 0.5f);
     if (what == "demo:noise")
         return kit::noise(seconds, 0.25f);
+    if (what == "demo:voice")
+        return kit::voice({60, 62, 64, 67, 65, 64, 62, 60}, seconds / 8, rate, true, 0.2);
     const auto f = juce::File::getCurrentWorkingDirectory().getChildFile(what);
     auto b = kit::readAudio(f, rate);
     if (b.getNumSamples() == 0) {
