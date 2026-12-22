@@ -1,46 +1,8 @@
 #pragma once
 #include "Common.h"
+#include <Metering.h>
 
 namespace dsp {
-// 8x inter-sample peak estimator (64 taps/phase). Output refers to the input 32 samples ago.
-struct TruePeak {
-    static constexpr int T = 64, D = 32;
-    float hist[2 * T]{};
-    int w = 0;
-    static const std::array<std::array<float, T>, 7> &taps() {
-        static const auto t = [] {
-            std::array<std::array<float, T>, 7> a{};
-            const double pi = juce::MathConstants<double>::pi;
-            for (int p = 0; p < 7; ++p)
-                for (int k = 0; k < T; ++k) {
-                    const double u = k - D + (p + 1) * 0.125;
-                    const double win = std::abs(u) < D ? std::cos(pi * u / T) : 0;
-                    a[(size_t)p][(size_t)k] = (float)(std::sin(pi * u) / (pi * u) * win);
-                }
-            return a;
-        }();
-        return t;
-    }
-    void reset() {
-        std::fill(std::begin(hist), std::end(hist), 0.f);
-        w = 0;
-    }
-    inline double tick(double x, bool inter) {
-        w = (w + T - 1) % T;
-        hist[w] = hist[w + T] = (float)x;
-        const float *h = hist + w;
-        float m = std::abs(h[D]);
-        if (inter)
-            for (auto &t : taps()) {
-                float s = 0;
-                for (int k = 0; k < T; ++k)
-                    s += t[(size_t)k] * h[k];
-                m = std::max(m, std::abs(s));
-            }
-        return m;
-    }
-};
-
 // Look-ahead gain computer. Sliding minimum -> program-dependent release -> box smoothing:
 // the gain applied to any sample can never exceed what that sample needs.
 struct GainHold {

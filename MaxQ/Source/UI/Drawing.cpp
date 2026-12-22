@@ -1,23 +1,6 @@
 #include "Drawing.h"
 
 namespace draw {
-// Waveform colour, as DJ software does it: red where bass makes the level, green for mids, blue for highs.
-// Mids and highs count for more than their level because music always carries less of them. The steep power gives each
-// step its strongest band's full colour, so nothing washes out.
-juce::Colour bandColour(float low, float mid, float high) {
-    mid *= 1.2f;
-    high *= 1.8f;
-    const float top = std::max({low, mid, high});
-    if (top < 1e-4f)
-        return col::rule;
-    const float a = std::pow(low / top, 16.f), b = std::pow(mid / top, 16.f), c = std::pow(high / top, 16.f),
-                sum = a + b + c;
-    auto mix = [&](float x, float y, float z) { return (a * x + b * y + c * z) / sum; };
-    return juce::Colour::fromFloatRGBA(
-        mix(col::bass.getFloatRed(), col::mids.getFloatRed(), col::highs.getFloatRed()),
-        mix(col::bass.getFloatGreen(), col::mids.getFloatGreen(), col::highs.getFloatGreen()),
-        mix(col::bass.getFloatBlue(), col::mids.getFloatBlue(), col::highs.getFloatBlue()), 1.f);
-}
 void bandKey(juce::Graphics &g, juce::Rectangle<float> r, float size) {
     const std::pair<const char *, juce::Colour> k[]{{"Bass", col::bass}, {"Mid", col::mids}, {"High", col::highs}};
     const float ch = r.getWidth() / 13;
@@ -71,20 +54,7 @@ juce::String knobText(double v, const juce::String &sfx) // every knob readout: 
 juce::String sdb(double v) { return (v > 0 ? "+" : "") + juce::String(v, 1) + " dB"; }
 juce::String freqLabel(double f) { return f >= 1000 ? juce::String(f / 1000) + "k" : juce::String(f); }
 juce::String signedText(float v) { return (v > 0 ? "+" : "") + juce::String(v, 1); }
-juce::String levelText(float v) { return v <= -70 ? juce::String("--") : juce::String(v, 1); }
 
-void ticks(juce::Graphics &g, juce::Point<float> c, float rad, int count, int every, float length, float longLength) {
-    juce::Path t;
-    for (int i = 0; i < count; ++i) {
-        const float a = juce::MathConstants<float>::twoPi * (float)i / (float)count;
-        t.startNewSubPath(c.getPointOnCircumference(rad, a));
-        t.lineTo(c.getPointOnCircumference(rad - (i % every ? length : longLength), a));
-    }
-    g.strokePath(t, juce::PathStrokeType(1));
-}
-void ring(juce::Graphics &g, juce::Point<float> c, float rad) {
-    g.drawEllipse(c.x - rad, c.y - rad, 2 * rad, 2 * rad, 1);
-}
 void divider(juce::Graphics &g, juce::Rectangle<float> plot, float x, juce::Colour k) {
     g.setColour(k);
     g.fillRect(x - 0.5f, plot.getY(), 1.f, plot.getHeight());
@@ -129,9 +99,8 @@ juce::Point<float> scopePoint(juce::Point<float> q) {
 }
 // The last 13 seconds of output round a dial, newest at the top. Left is the outer wall, right the inner one.
 void loudnessDial(juce::Graphics &g, juce::Point<float> c, float mid, float amp, const ViewData &d) {
-    const auto shape = dialBand(
-        c, ViewData::hist, [&](int i) { return mid + 0.8f + amp * d.lvlL[d.ago(i)]; },
-        [&](int i) { return mid - 0.8f - amp * d.lvlR[d.ago(i)]; });
-    fillDial(g, shape, c, mid + amp + 3, ViewData::hist, [&](int i) { return d.tint[d.ago(i)]; });
+    levelDial(
+        g, c, mid, amp, ViewData::hist, [&](int i) { return d.lvlL[d.ago(i)]; },
+        [&](int i) { return d.lvlR[d.ago(i)]; }, [&](int i) { return d.tint[d.ago(i)]; });
 }
 } // namespace draw

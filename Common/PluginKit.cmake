@@ -8,13 +8,13 @@
 # Both see the plugin's Source and Tests folders, its compile definitions, and KIT_PLUGIN_DIR = the plugin folder.
 set(PLUGIN_KIT_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
-# The shared look: Common/UI. Call plugin_ui(MyPlugin) after juce_add_plugin, then #include <Widgets.h> (or just <Look.h>).
+# The shared look (Common/UI) and meters (Common/Dsp). Call plugin_ui(MyPlugin) after juce_add_plugin, then #include <Widgets.h> (or just <Look.h>).
 function(plugin_ui target)
     juce_add_binary_data(${target}UIFonts HEADER_NAME UIFonts.h NAMESPACE fonts
         SOURCES "${PLUGIN_KIT_DIR}/UI/Fonts/GeistMono-Medium.otf" "${PLUGIN_KIT_DIR}/UI/Fonts/GeistMono-SemiBold.otf")
     set_target_properties(${target}UIFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(${target} PRIVATE "${PLUGIN_KIT_DIR}/UI/Look.cpp" "${PLUGIN_KIT_DIR}/UI/Widgets.cpp")
-    target_include_directories(${target} PUBLIC "${PLUGIN_KIT_DIR}/UI")
+    target_include_directories(${target} PUBLIC "${PLUGIN_KIT_DIR}/UI" "${PLUGIN_KIT_DIR}/Dsp")
     target_link_libraries(${target} PRIVATE ${target}UIFonts)
 endfunction()
 
