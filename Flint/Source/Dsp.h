@@ -3,7 +3,7 @@
 #include <cmath>
 
 // The transient shaper itself, free of JUCE. STUDY.md explains where the numbers come from.
-namespace dsp {
+namespace flint {
 enum Emphasis { Off, Low, Mid, High };
 
 constexpr double attackTime = 0.110, sustainTime = 0.150, holdTime = 0.018, releaseTime = 0.040,
@@ -117,4 +117,4 @@ private:
     float kAttack = 0, kSustain = 0, kRelease = 0, kSmooth = 1, env = 0, slowA = 0, slowS = 0, smoothed = 0;
     int hold = 0, holdSamples = 0;
 };
-} // namespace dsp
+} // namespace flint

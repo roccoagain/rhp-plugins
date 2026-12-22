@@ -35,9 +35,9 @@ private:
     std::array<Slice, sliceCount> slices{};
     Slice slice;
     int sliceFill = 0, sliceLength = 576;
-    dsp::Shaper shaper;
-    dsp::BandFilter filter[2];
-    juce::SmoothedValue<float> attack, sustain, mix;
+    flint::Shaper shaper;
+    flint::BandFilter filter[2];
+    juce::SmoothedValue<float> attack, sustain, mix, engaged; // engaged: 0 = bypassed
     std::atomic<float> *pAttack, *pSustain, *pMix, *pClip, *pExternal, *pGain, *pEmphasis, *pBypass;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FlintProcessor)
 };

@@ -46,7 +46,7 @@ void FlintProcessor::prepareToPlay(double rate, int) {
     sliceFill = 0;
     for (auto &f : filter)
         f.prepare(rate);
-    for (auto *s : {&attack, &sustain, &mix})
+    for (auto *s : {&attack, &sustain, &mix, &engaged})
         s->reset(rate, 0.02);
     reset();
 }
@@ -57,6 +57,7 @@ void FlintProcessor::reset() {
     attack.setCurrentAndTargetValue(*pAttack / 100);
     sustain.setCurrentAndTargetValue(*pSustain / 100);
     mix.setCurrentAndTargetValue(*pMix / 100);
+    engaged.setCurrentAndTargetValue(*pBypass > 0.5f ? 0.f : 1.f);
 }
 
 static void holdLargest(std::atomic<float> &a, float v) {
@@ -70,7 +71,8 @@ void FlintProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
     const int n = buffer.getNumSamples(), channels = std::min(2, main.getNumChannels());
     const bool connected = getBusCount(true) > 1 && getBus(true, 1)->isEnabled();
     externalConnected = connected;
-    if (n == 0 || channels == 0 || *pBypass > 0.5f)
+    engaged.setTargetValue(*pBypass > 0.5f ? 0.f : 1.f);
+    if (n == 0 || channels == 0 || (*pBypass > 0.5f && !engaged.isSmoothing()))
         return;
 
     const bool external = connected && *pExternal > 0.5f, clip = *pClip > 0.5f, solo = listen;
@@ -99,7 +101,7 @@ void FlintProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
             level = std::max(level, std::abs(det[c]));
         }
         const auto g = shaper.next(level, attack.getNextValue(), sustain.getNextValue(), external);
-        const float wet = mix.getNextValue();
+        const float wet = mix.getNextValue(), on = engaged.getNextValue();
         if (std::abs(g.attack) > std::abs(topA))
             topA = g.attack;
         if (std::abs(g.sustain) > std::abs(topS))
@@ -113,6 +115,8 @@ void FlintProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
                 over = true;
                 y = std::copysign(1.0f, y);
             }
+            if (on < 1)
+                y = dry + on * (y - dry);
             out[c][i] = y;
             slice.out[c] = std::max(slice.out[c], std::abs(y));
             slice.in[c] = std::max(slice.in[c], std::abs(solo ? y : dry));

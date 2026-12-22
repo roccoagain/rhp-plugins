@@ -172,6 +172,30 @@ static void sound() {
         c.p.setStateInformation(mb.getData(), (int)mb.getSize());
         check(std::abs(*c.p.state.getRawParameterValue("attack") - 70) < 0.01f, "state survives saving");
     }
+    {
+        section("Bypass");
+        const auto steady = tone(200, 1, 0.1f);
+        Rig r(48000, {{"sustain", 60}});
+        // The switch lands on the top of the wave, where a jump would be biggest.
+        const int at = 24000 + 60;
+        Buf out(steady);
+        r.run(out, 0, at, 480);
+        r.set("bypass", 1);
+        r.run(out, at, out.getNumSamples() - at, 480);
+        auto steepest = [&](int from, int to) {
+            float most = 0;
+            for (int i = from; i < to; ++i)
+                most = std::max(most, std::abs(out.getSample(0, i) - out.getSample(0, i - 1)));
+            return most;
+        };
+        const double before = steepest(at - 4000, at), after = steepest(at, at + 2000);
+        check(after < 1.1 * before,
+              "switching it on does not click (" + juce::String(after / before, 2) + "x the tone's own slope)");
+        bool same = true;
+        for (int i = 26000; i < 48000; ++i)
+            same &= juce::exactlyEqual(out.getSample(0, i), steady.getSample(0, i));
+        check(same, "then the sound is untouched");
+    }
 }
 
 static void window() {
