@@ -209,13 +209,6 @@ void GraphView::paint(juce::Graphics &g) {
             const auto c = nodeAt(i);
             const bool on = i == chosen;
             const float s = i == over || i == held ? 11.f : 9.f;
-            const auto box = juce::Rectangle<float>(2 * s, 2 * s).withCentre(c);
-            g.setColour(on ? col::ion : col::well);
-            g.fillRect(box);
-            g.setColour(on ? col::ion : col::text);
-            g.drawRect(box, 1.4f);
-            g.setColour(on ? col::well : col::text);
-            g.setFont(Look::text(14, true));
-            g.drawText(juce::String(i + 1), box, J::centred);
+            draw::node(g, juce::Rectangle<float>(2 * s, 2 * s).withCentre(c), juce::String(i + 1), on);
         }
 }

@@ -2,9 +2,18 @@
 #include "UIFonts.h"
 using namespace draw;
 
-juce::Path draw::box(juce::Rectangle<float> r) {
+static void shade(juce::Graphics &g, juce::Rectangle<float> r, juce::Colour top, juce::Colour end) {
+    g.setGradientFill(juce::ColourGradient::vertical(top, r.getY(), end, r.getBottom()));
+}
+// Where a control's lit part starts: at zero if it goes both ways, otherwise at the bottom of its range.
+static float zeroOf(juce::Slider &s) {
+    return s.getMinimum() < 0 && s.getMaximum() > 0 ? (float)s.valueToProportionOfLength(0)
+           : s.getMaximum() == 0                    ? 1.f
+                                                    : 0.f;
+}
+juce::Path draw::box(juce::Rectangle<float> r, float corner) {
     juce::Path t;
-    const float k = std::min({theme::cornerSize, r.getWidth() / 2, r.getHeight() / 2});
+    const float k = std::min({corner, r.getWidth() / 2, r.getHeight() / 2});
     if constexpr (theme::corners == theme::Corners::round)
         t.addRoundedRectangle(r, k);
     else if constexpr (theme::corners == theme::Corners::cut) {
@@ -20,12 +29,96 @@ juce::Path draw::box(juce::Rectangle<float> r) {
         t.addRectangle(r);
     return t;
 }
+// Panels are big and redrawn all the time, and gradients are slow to fill. So only the ends, where the corners are,
+// are drawn as a shape; between them the shading is plain strips, too close in colour to tell apart.
 void draw::panel(juce::Graphics &g, juce::Rectangle<float> r) {
-    const auto t = box(r.reduced(theme::lineWidth / 2));
+    const auto whole = r;
+    r = r.reduced(theme::lineWidth / 2);
+    const auto t = box(r, theme::panelCorner);
+    const float end = std::min(theme::panelCorner + 2, whole.getHeight() / 2);
+    for (auto part : {whole.withHeight(end + 1), whole.withTop(whole.getBottom() - end - 1)}) {
+        const juce::Graphics::ScopedSaveState keep(g);
+        if (!g.reduceClipRegion(part.getSmallestIntegerContainer()))
+            continue;
+        shade(g, r, col::faceTop, col::faceEnd);
+        g.fillPath(t);
+        shade(g, r, col::edgeTop, col::edgeEnd);
+        g.strokePath(t, juce::PathStrokeType(theme::lineWidth));
+    }
+    const auto middle = whole.reduced(0, end);
+    const auto clip = g.getClipBounds().toFloat();
+    constexpr int strips = 24;
+    for (int i = 0; i < strips; ++i) {
+        const float h = middle.getHeight() / strips;
+        // Each overlaps the next a little, so no seam shows when the window is scaled.
+        const auto strip = middle.withY(middle.getY() + h * (float)i).withHeight(h + (i + 1 < strips ? 1.f : 0.f));
+        if (!strip.intersects(clip))
+            continue;
+        const float u = (strip.getY() + h / 2 - r.getY()) / r.getHeight();
+        g.setColour(col::faceTop.interpolatedWith(col::faceEnd, u));
+        g.fillRect(strip);
+        g.setColour(col::edgeTop.interpolatedWith(col::edgeEnd, u));
+        g.fillRect(strip.withWidth(theme::lineWidth));
+        g.fillRect(strip.withLeft(strip.getRight() - theme::lineWidth));
+    }
+}
+void draw::key(juce::Graphics &g, juce::Rectangle<float> r, const Key &k) {
+    r = r.reduced(0.5f);
+    const auto t = box(r);
+    const float al = k.enabled ? 1.f : 0.45f;
+    const bool solid = !k.solid.isTransparent();
+    if (solid) {
+        const auto c = k.down ? k.solid.darker(0.2f) : k.over ? k.solid.brighter(0.25f) : k.solid;
+        shade(g, r, c.withMultipliedAlpha(al), c.darker(0.35f).withMultipliedAlpha(al));
+    } else if (k.down) // pressed in: the light falls the other way
+        shade(g, r, col::keyEnd.withMultipliedAlpha(al), col::keyTop.withMultipliedAlpha(al));
+    else
+        shade(g, r, col::keyTop.withMultipliedAlpha(al), col::keyEnd.withMultipliedAlpha(al));
+    g.fillPath(t);
+    if (!solid && (k.on || k.over || k.down)) {
+        const float a = k.down ? theme::downFill : k.on ? theme::onFill : theme::overFill;
+        shade(g, r, k.light.withAlpha(a * 0.6f), k.light.withAlpha(a * 1.3f)); // the light sits at the bottom
+        g.fillPath(t);
+    }
+    if (k.focus || (k.on && !solid))
+        g.setColour(k.light.withMultipliedAlpha(al));
+    else if (solid)
+        g.setColour(k.solid.brighter(0.5f).withMultipliedAlpha(al));
+    else
+        shade(g, r, col::keyLight.withMultipliedAlpha(al), col::keyShade.withMultipliedAlpha(al));
+    g.strokePath(t, juce::PathStrokeType(k.focus ? theme::focusWidth : theme::lineWidth));
+    if (k.on && !solid && theme::litBar > 0) {
+        const auto bar = r.withTrimmedLeft(theme::cornerSize + 4)
+                             .withTrimmedRight(theme::cornerSize + 4)
+                             .withTop(r.getBottom() - 3 - theme::litBar)
+                             .withHeight(theme::litBar);
+        g.setColour(k.light.withMultipliedAlpha(al));
+        g.fillRect(bar);
+    }
+}
+void draw::well(juce::Graphics &g, juce::Rectangle<float> r, bool over, bool focus) {
+    r = r.reduced(0.5f);
+    const auto t = box(r);
     g.setColour(col::well);
     g.fillPath(t);
-    g.setColour(col::line);
-    g.strokePath(t, juce::PathStrokeType(theme::lineWidth));
+    if (over || focus)
+        g.setColour(col::ion);
+    else // darkest at the top, where the edge would throw a shadow
+        shade(g, r, col::edgeEnd, col::edgeTop.brighter(0.25f));
+    g.strokePath(t, juce::PathStrokeType(focus ? theme::focusWidth : theme::lineWidth));
+}
+void draw::node(juce::Graphics &g, juce::Rectangle<float> r, const juce::String &s, bool on, juce::Colour edge) {
+    const auto t = box(r, 4);
+    if (on) {
+        g.setColour(col::ion.withAlpha(theme::halo * 0.4f));
+        for (float w = 1; w <= 6; ++w)
+            g.fillPath(box(r.expanded(w), 4 + w * 0.6f));
+    }
+    g.setColour(on ? col::ion : col::well);
+    g.fillPath(t);
+    g.setColour(on ? col::ion : edge);
+    g.strokePath(t, juce::PathStrokeType(1.4f));
+    put(g, s, r, Look::figures(13), on ? col::well : col::text);
 }
 void draw::glow(juce::Graphics &g, const juce::Path &t, juce::Colour k, float w) {
     for (auto [m, a] : {std::pair{5.f, 0.10f}, {2.6f, 0.20f}, {1.f, 1.f}}) {
@@ -33,10 +126,15 @@ void draw::glow(juce::Graphics &g, const juce::Path &t, juce::Colour k, float w)
         g.strokePath(t, juce::PathStrokeType(w * m, juce::PathStrokeType::curved));
     }
 }
-void draw::segments(juce::Graphics &g, juce::Rectangle<float> r, float amount, juce::Colour k, float step) {
+void draw::segments(juce::Graphics &g, juce::Rectangle<float> r, float amount, juce::Colour k, float step, float from) {
     juce::RectangleList<float> a, b;
-    for (float x = r.getX(); x + step - 1.5f <= r.getRight() + 0.1f; x += step)
-        ((x - r.getX()) < r.getWidth() * amount ? a : b).addWithoutMerging({x, r.getY(), step - 1.5f, r.getHeight()});
+    for (float x = r.getX(); x + step - 1.5f <= r.getRight() + 0.1f; x += step) {
+        const float u = (x - r.getX()) / r.getWidth();
+        const bool on = from > 0 ? u + 0.5f * step / r.getWidth() > std::min(from, amount) &&
+                                       u + 0.5f * step / r.getWidth() < std::max(from, amount)
+                                 : u < amount;
+        (on ? a : b).addWithoutMerging({x, r.getY(), step - 1.5f, r.getHeight()});
+    }
     g.setColour(col::raised);
     g.fillRectList(b);
     g.setColour(k);
@@ -93,23 +191,23 @@ Look::Look() {
                                                              {juce::Slider::textBoxOutlineColourId, none},
                                                              {juce::Slider::textBoxBackgroundColourId, none},
                                                              {juce::ComboBox::textColourId, col::text},
-                                                             {juce::ComboBox::backgroundColourId, well},
+                                                             {juce::ComboBox::backgroundColourId, col::well},
                                                              {juce::ComboBox::outlineColourId, none},
                                                              {juce::ComboBox::arrowColourId, dim},
-                                                             {juce::PopupMenu::backgroundColourId, well},
+                                                             {juce::PopupMenu::backgroundColourId, faceTop},
                                                              {juce::PopupMenu::textColourId, col::text},
                                                              {juce::PopupMenu::headerTextColourId, dim},
                                                              {juce::PopupMenu::highlightedBackgroundColourId, ion},
-                                                             {juce::PopupMenu::highlightedTextColourId, well},
-                                                             {juce::TextButton::buttonColourId, well},
+                                                             {juce::PopupMenu::highlightedTextColourId, col::well},
+                                                             {juce::TextButton::buttonColourId, col::well},
                                                              {juce::TextButton::buttonOnColourId, ion},
-                                                             {juce::TextButton::textColourOffId, dim},
+                                                             {juce::TextButton::textColourOffId, keyText},
                                                              {juce::TextButton::textColourOnId, col::text},
                                                              {juce::Label::textColourId, col::text},
-                                                             {juce::TextEditor::backgroundColourId, well},
+                                                             {juce::TextEditor::backgroundColourId, col::well},
                                                              {juce::TextEditor::textColourId, col::text},
                                                              {juce::TextEditor::focusedOutlineColourId, ion},
-                                                             {juce::TooltipWindow::backgroundColourId, well},
+                                                             {juce::TooltipWindow::backgroundColourId, col::well},
                                                              {juce::TooltipWindow::textColourId, col::text},
                                                              {juce::TooltipWindow::outlineColourId, line}})
         setColour(id, k);
@@ -121,9 +219,7 @@ void Look::drawRotarySlider(juce::Graphics &g, int x, int y, int w, int h, float
     r = r.withSizeKeepingCentre(d, d);
     const auto c = r.getCentre();
     const float rad = d / 2, a = a0 + pos * (a1 - a0);
-    const float z = s.getMinimum() < 0 && s.getMaximum() > 0 ? (float)s.valueToProportionOfLength(0)
-                    : s.getMaximum() == 0                    ? 1.f
-                                                             : 0.f;
+    const float z = zeroOf(s);
     const bool live = s.isMouseOverOrDragging() || s.hasKeyboardFocus(true);
     juce::Path lit, unlit;
     using namespace theme;
@@ -137,67 +233,100 @@ void Look::drawRotarySlider(juce::Graphics &g, int x, int y, int w, int h, float
     }
     g.setColour(col::rule);
     g.strokePath(unlit, juce::PathStrokeType(knobTickWidth));
+    g.setColour(col::ion.withAlpha(halo));
+    g.strokePath(lit, juce::PathStrokeType(knobLitWidth + 4));
     g.setColour(col::ion);
     g.strokePath(lit, juce::PathStrokeType(knobLitWidth));
     const float gap = juce::jlimit(8.f, 13.f, rad * 0.36f), k = rad - gap;
-    if (knobCircle) {
-        g.setColour(col::well);
-        g.fillEllipse(c.x - k, c.y - k, 2 * k, 2 * k);
-        g.setColour(live ? col::ion : col::rule);
-        g.drawEllipse(c.x - k, c.y - k, 2 * k, 2 * k, live ? 1.6f : 1.f);
+    auto disc = [c](float q) { return juce::Rectangle<float>(2 * q, 2 * q).withCentre(c); };
+    if (knobCircle) { // a cap lit from above, with a slightly hollow top
+        shade(g, disc(k), col::keyTop.brighter(0.12f), col::keyEnd);
+        g.fillEllipse(disc(k));
+        shade(g, disc(k * 0.8f), col::keyEnd, col::keyTop);
+        g.fillEllipse(disc(k * 0.8f));
+        if (live)
+            g.setColour(col::ion);
+        else
+            shade(g, disc(k), col::keyLight, col::keyShade);
+        g.drawEllipse(disc(k), live ? 1.6f : 1.f);
     }
     juce::Path n;
-    n.startNewSubPath(c.getPointOnCircumference(k * 0.3f, a));
-    n.lineTo(c.getPointOnCircumference(rad - gap + 4, a));
+    n.startNewSubPath(c.getPointOnCircumference(k * 0.38f, a));
+    n.lineTo(c.getPointOnCircumference(rad - gap + 3, a));
     g.setColour(col::text);
-    g.strokePath(n, juce::PathStrokeType(knobPointerWidth));
-    g.fillEllipse(c.x - 1.5f, c.y - 1.5f, 3, 3);
+    g.strokePath(
+        n, juce::PathStrokeType(knobPointerWidth + 0.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 void Look::drawLinearSlider(juce::Graphics &g, int x, int y, int w, int h, float pos, float, float,
                             juce::Slider::SliderStyle, juce::Slider &s) {
     const float cy = y + h / 2.f;
     const juce::Rectangle<float> bar((float)x, cy - theme::sliderHeight / 2, (float)w, theme::sliderHeight);
+    const float at = (pos - x) / (float)std::max(1, w), mid = zeroOf(s),
+                zero = mid > 0.3f && mid < 0.7f ? mid : 0.f; // a level fills from the left; pan and tuning from zero
     if (theme::sliderSegment > 0)
-        segments(g, bar, (pos - x) / (float)std::max(1, w), col::ion, theme::sliderSegment);
+        segments(g, bar, at, col::ion, theme::sliderSegment, zero);
     else {
         g.setColour(col::rule);
         g.fillRect(bar);
         g.setColour(col::ion);
-        g.fillRect(bar.withRight(pos));
+        g.fillRect(bar.withLeft(x + w * std::min(at, zero)).withRight(x + w * std::max(at, zero)));
     }
-    g.setColour(col::text);
-    g.fillRect(pos - theme::sliderHandleWidth / 2, cy - theme::sliderHandle / 2, theme::sliderHandleWidth,
-               theme::sliderHandle);
+    const auto handle = juce::Rectangle<float>(theme::sliderHandleWidth, theme::sliderHandle).withCentre({pos, cy});
+    g.setColour(col::ground); // a gap, so the handle stands clear of the blocks
+    g.fillRect(handle.expanded(2, 0));
+    g.setColour(s.isMouseOverOrDragging() ? col::ion : col::text);
+    g.fillRoundedRectangle(handle, 1);
     if (s.hasKeyboardFocus(true))
         g.drawRect(x - 4.f, cy - 12, w + 8.f, 24.f, 1.f);
 }
 void Look::drawButtonBackground(juce::Graphics &g, juce::Button &b, const juce::Colour &, bool over, bool down) {
-    const auto t = box(b.getLocalBounds().toFloat().reduced(0.5f));
-    const bool on = b.getToggleState();
-    const float al = b.isEnabled() ? 1.f : 0.5f;
-    const auto k = b.findColour(juce::TextButton::buttonOnColourId);
-    g.setColour(b.findColour(juce::TextButton::buttonColourId).withMultipliedAlpha(al));
-    g.fillPath(t);
-    if (on || over || down) {
-        g.setColour(k.withAlpha(down ? theme::downFill : on ? theme::onFill : theme::overFill));
-        g.fillPath(t);
-    }
-    const bool focus = b.hasKeyboardFocus(true);
-    g.setColour((focus || on ? k : col::line).withMultipliedAlpha(al));
-    g.strokePath(t, juce::PathStrokeType(focus ? theme::focusWidth : theme::lineWidth));
+    const auto c = b.findColour(juce::TextButton::buttonColourId);
+    key(g, b.getLocalBounds().toFloat(),
+        {b.getToggleState(), over, down, b.hasKeyboardFocus(true), b.isEnabled(),
+         b.findColour(juce::TextButton::buttonOnColourId), c == col::well ? juce::Colours::transparentBlack : c});
+}
+static void chevron(juce::Graphics &g, juce::Point<float> c, float turn, juce::Colour k) { // 0 points right
+    juce::Path v;
+    v.startNewSubPath(-2.2f, -4.4f);
+    v.lineTo(2.2f, 0);
+    v.lineTo(-2.2f, 4.4f);
+    g.setColour(k);
+    g.strokePath(v, juce::PathStrokeType(1.7f), juce::AffineTransform::rotation(turn).translated(c));
+}
+void Look::drawButtonText(juce::Graphics &g, juce::TextButton &b, bool over, bool down) {
+    const auto s = b.getButtonText();
+    if (s != "<" && s != ">")
+        return LookAndFeel_V4::drawButtonText(g, b, over, down);
+    chevron(g, b.getLocalBounds().toFloat().getCentre(), s == "<" ? juce::MathConstants<float>::pi : 0.f,
+            b.findColour(juce::TextButton::textColourOffId).withMultipliedAlpha(b.isEnabled() ? 1.f : 0.5f));
+}
+void Look::drawLabel(juce::Graphics &g, juce::Label &l) {
+    auto *s = dynamic_cast<juce::Slider *>(l.getParentComponent());
+    if (s == nullptr)
+        return LookAndFeel_V4::drawLabel(g, l);
+    if (!s->isRotary()) // the number beside a straight slider sits in its own box
+        well(g, l.getLocalBounds().toFloat(), l.isMouseOver(true), l.isBeingEdited());
+    if (l.isBeingEdited())
+        return;
+    g.setColour(l.findColour(juce::Label::textColourId).withMultipliedAlpha(l.isEnabled() ? 1.f : 0.5f));
+    g.setFont(getLabelFont(l));
+    g.drawFittedText(l.getText(), l.getLocalBounds(), juce::Justification::centred, 1, 0.8f);
+}
+void Look::drawPopupMenuBackground(juce::Graphics &g, int w, int h) { // square, because its window is
+    const auto r = juce::Rectangle<int>(w, h).toFloat();
+    shade(g, r, col::faceTop, col::faceEnd);
+    g.fillRect(r);
+    g.setColour(col::keyLight);
+    g.drawRect(r, theme::lineWidth);
+}
+void Look::drawCornerResizer(juce::Graphics &g, int w, int h, bool over, bool dragging) {
+    g.setColour(over || dragging ? col::ion : col::keyLight);
+    for (int row = 0; row < 3; ++row) // a triangle of dots
+        for (int i = 0; i <= row; ++i)
+            g.fillRect((float)w - 5 - 4 * (float)i, (float)h - 13 + 4 * (float)row, 2.f, 2.f);
 }
 void Look::drawComboBox(juce::Graphics &g, int w, int h, bool, int, int, int, int, juce::ComboBox &b) {
-    const auto t = box(juce::Rectangle<float>(0, 0, (float)w, (float)h).reduced(0.5f));
-    g.setColour(b.findColour(juce::ComboBox::backgroundColourId));
-    g.fillPath(t);
-    const bool f = b.hasKeyboardFocus(true);
-    g.setColour(f || b.isMouseOver(true) ? col::ion : col::line);
-    g.strokePath(t, juce::PathStrokeType(f ? theme::focusWidth : theme::lineWidth));
-    const float x = w - 17.f, y = h / 2.f;
-    juce::Path v;
-    v.startNewSubPath(x - 4, y - 2);
-    v.lineTo(x, y + 2);
-    v.lineTo(x + 4, y - 2);
-    g.setColour(col::dim);
-    g.strokePath(v, juce::PathStrokeType(1.5f));
+    const bool over = b.isMouseOver(true);
+    well(g, juce::Rectangle<int>(w, h).toFloat(), over, b.hasKeyboardFocus(true));
+    chevron(g, {(float)w - 17, (float)h / 2}, juce::MathConstants<float>::halfPi, over ? col::ion : col::keyText);
 }

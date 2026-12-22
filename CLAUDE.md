@@ -26,8 +26,8 @@ Use these instead of writing new hosts, signals, meters or picture code inside a
 ## Shared look: `Common/UI/`
 Every plugin draws itself with this, so one edit changes them all. Don't copy it into a plugin, and don't write colours, font names or shared line widths in a plugin: use `col::`, `theme::` and `Look::`.
 
-- `Theme.h`: everything to tweak: colours (`col::ion` is the accent), text sizes, corner style (`square`, `round`, `cut`), line widths, knob ticks, sliders. Fonts are in `Fonts/`.
-- `Look.h`: draws standard JUCE knobs, sliders, buttons and menus. `Look::text (size, bold)` for words, `Look::figures (size)` for numbers and titles. `draw::` has `box`, `panel`, `glow`, `segments`, `countdown`, `put`.
+- `Theme.h`: everything to tweak: colours (`col::ion` is the accent), text sizes, corner style (`square`, `round`, `cut`), panel and button shading, the glow, line widths, knob ticks, sliders. Fonts are in `Fonts/`.
+- `Look.h`: draws standard JUCE knobs, sliders, buttons and menus. `Look::text (size, bold)` for words, `Look::figures (size)` for numbers and titles. `draw::` has `panel` (holds a group), `key` (raised: something to press, lit when on), `well` (sunken: holds a value), `node` (a numbered square to drag), `box` (the bare shape), `glow`, `segments`, `countdown`, `put`.
 - `Dial.h`: the round loudness display (`draw::levelDial`), its ticks and rings, and bass/mid/high waveform colours (`bandColour`, `fillWave`). Used by Telemetry.
 - `Widgets.h`: ready-made parts. `ui::Window` (design-size window that scales: put children in with `add`, override `layout()` and `draw()`, call `open()` last), `ui::Knob` (kinds: normal, main, quiet; can show part of a range or flip it, and run code around a drag), `ui::Switch`, `ui::Menu`, `ui::Choice` (a choice as buttons), `ui::Control` (picks one of those to suit the parameter), `ui::PresetBar` (`addButton` for extras), and `help (component, "text")` with `helpUnderMouse()` for the help line. `Balm/Source/PluginEditor.cpp` is the example to copy.
 - In CMake: `plugin_ui(MyPlugin)` just before `plugin_kit(MyPlugin)`.

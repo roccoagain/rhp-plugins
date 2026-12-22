@@ -10,7 +10,6 @@ static String nameOf(double note) {
 NoteView::NoteView(PitchEditorProcessor &pr) : p(pr) {
     setWantsKeyboardFocus(true);
     setTitle("Notes");
-    setOpaque(true);
 }
 void NoteView::resized() {
     auto r = getLocalBounds().toFloat();
@@ -229,7 +228,6 @@ void NoteView::drawOverview(Graphics &g) const {
     g.drawRect(Rectangle<float>(x0, overview.getY(), x1 - x0, overview.getHeight()), 1.f);
 }
 void NoteView::paint(Graphics &g) {
-    g.fillAll(col::well);
     const ScopedLock sl(p.docLock);
     if (p.doc.empty())
         return;

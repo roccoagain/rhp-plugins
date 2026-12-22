@@ -12,6 +12,10 @@ struct Look : juce::LookAndFeel_V4 {
     void drawLinearSlider(juce::Graphics &, int, int, int, int, float, float, float, juce::Slider::SliderStyle,
                           juce::Slider &) override;
     void drawButtonBackground(juce::Graphics &, juce::Button &, const juce::Colour &, bool, bool) override;
+    void drawButtonText(juce::Graphics &, juce::TextButton &, bool, bool) override; // "<" and ">" become arrows
+    void drawLabel(juce::Graphics &, juce::Label &) override;
+    void drawPopupMenuBackground(juce::Graphics &, int, int) override;
+    void drawCornerResizer(juce::Graphics &, int, int, bool, bool) override;
     void drawComboBox(juce::Graphics &, int, int, bool, int, int, int, int, juce::ComboBox &) override;
     juce::Font getTextButtonFont(juce::TextButton &, int) override { return text(theme::controlText); }
     juce::Font getComboBoxFont(juce::ComboBox &) override { return text(theme::controlText); }
@@ -21,11 +25,20 @@ struct Look : juce::LookAndFeel_V4 {
 
 // Shapes for custom drawing.
 namespace draw {
-juce::Path box(juce::Rectangle<float>);               // every box, with the theme's corners
-void panel(juce::Graphics &, juce::Rectangle<float>); // a filled box with an outline
+juce::Path box(juce::Rectangle<float>, float corner = theme::cornerSize); // every box, with the theme's corners
+void panel(juce::Graphics &, juce::Rectangle<float>);                     // holds a group of controls or a graph
+// Something to press: raised, and lit when on. A solid colour makes it the main button.
+struct Key {
+    bool on = false, over = false, down = false, focus = false, enabled = true;
+    juce::Colour light = col::ion, solid = juce::Colours::transparentBlack;
+};
+void key(juce::Graphics &, juce::Rectangle<float>, const Key &);
+void well(juce::Graphics &, juce::Rectangle<float>, bool over = false, bool focus = false); // holds a value: sunken
+void node(juce::Graphics &, juce::Rectangle<float>, const juce::String &, bool on,
+          juce::Colour edge = col::text); // a numbered square to drag
 void glow(juce::Graphics &, const juce::Path &, juce::Colour, float width);
-void segments(juce::Graphics &, juce::Rectangle<float>, float amount, juce::Colour,
-              float step = 4); // a level or amount as small blocks
+void segments(juce::Graphics &, juce::Rectangle<float>, float amount, juce::Colour, float step = 4,
+              float from = 0); // a level or amount as small blocks
 void countdown(juce::Graphics &, juce::Point<float> centre, float radius, float progress, const juce::String &big,
                const juce::String &small, bool bright); // time left, as a dial that fills while something listens
 void put(juce::Graphics &, const juce::String &, juce::Rectangle<float>, juce::Font, juce::Colour,

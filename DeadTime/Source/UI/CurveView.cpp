@@ -661,6 +661,8 @@ void CurveView::paint(juce::Graphics &g) {
                     p.state.getRawParameterValue("bypass")->load() < 0.5f;
     if (!volume)
         drawLabels(g);
+    g.setColour(col::well);
+    g.fillRect(r.expanded(pad));
     g.setColour(focused ? col::ion : col::rule);
     g.drawRect(r.expanded(pad), 1.f);
     if (hasSelection()) {

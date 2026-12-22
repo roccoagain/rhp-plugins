@@ -102,11 +102,7 @@ void StageView::paint(juce::Graphics &g) {
     auto one = [&](int v) {
         const auto r = juce::Rectangle<float>(square, square).withCentre(spotOf(v));
         const bool lit = v == chosen, singing = newest(p.view().voice[(size_t)v], p.view().at) > 0;
-        g.setColour(lit ? col::ion : col::well);
-        g.fillRect(r);
-        g.setColour(lit || singing ? col::ion : col::line);
-        g.drawRect(r, 1.5f);
-        draw::put(g, juce::String(v + 1), r, Look::figures(13), lit ? col::ground : col::text);
+        draw::node(g, r, juce::String(v + 1), lit, lit || singing ? col::ion : col::line);
     };
     for (int v = descant::maxVoices; --v >= 0;)
         if (p.inUse(v) && v != chosen)
@@ -169,12 +165,11 @@ void StageView::mouseDoubleClick(const juce::MouseEvent &e) {
 void VoiceTile::paint(juce::Graphics &g) {
     const auto r = getLocalBounds().toFloat().reduced(0.5f);
     const bool on = p.inUse(index);
-    g.setColour(chosen && on    ? col::ion.withAlpha(theme::onFill)
-                : isMouseOver() ? col::ion.withAlpha(theme::overFill)
-                                : col::well);
-    g.fillPath(draw::box(r));
-    g.setColour(hasKeyboardFocus(false) || (chosen && on) ? col::ion : on ? col::line : col::rule);
-    g.strokePath(draw::box(r), juce::PathStrokeType(hasKeyboardFocus(false) ? theme::focusWidth : theme::lineWidth));
+    if (on)
+        draw::key(g, getLocalBounds().toFloat(),
+                  {.on = chosen, .over = isMouseOver(), .focus = hasKeyboardFocus(false)});
+    else // an empty slot
+        draw::well(g, getLocalBounds().toFloat(), isMouseOver(), hasKeyboardFocus(false));
     draw::put(g, juce::String(index + 1), r.withWidth(26), Look::figures(16), on ? col::text : col::dim);
     auto words = r.withTrimmedLeft(28).withTrimmedRight(4);
     if (!on) {
@@ -189,9 +184,9 @@ void VoiceTile::paint(juce::Graphics &g) {
         const int n = juce::roundToInt(p.value(p.voiceId(index, "semis"))) - maxSemis;
         what = (n > 0 ? "+" : "") + juce::String(n) + " st";
     }
-    draw::put(g, what, words.removeFromTop(words.getHeight() / 2).translated(0, 3), Look::text(13), col::text,
+    draw::put(g, what, words.removeFromTop(words.getHeight() / 2).translated(0, 1), Look::text(13), col::text,
               J::centredLeft);
     const float n = newest(p.view().voice[(size_t)index], p.view().at);
-    draw::put(g, n > 0 ? noteName(juce::roundToInt(n)) : juce::String("-"), words.translated(0, -2), Look::figures(13),
+    draw::put(g, n > 0 ? noteName(juce::roundToInt(n)) : juce::String("-"), words.translated(0, -5), Look::figures(13),
               n > 0 ? col::ion : col::dim, J::centredLeft);
 }
