@@ -49,7 +49,7 @@ Settled with them on Damper and Clutch (December 2026): copy those two. Flint an
 - Presets are chosen in one place, the strip at the top. No second list of them anywhere.
 - Controls that are rarely used can leave the window and stay as parameters, so songs and automation keep working (the tilts in Damper).
 - Messages show only when something needs saying ("No sidechain connected"), briefly worded, in the gap at the top after Redo. Anything that listens for a set time shows a countdown.
-- Pink accent, dark background, all four corners rounded (no cut corners).
+- Pink accent, dark grey background (not black), all four corners rounded (no cut corners).
 - Names: one short, real word that hints at the job, preferably a mechanical part (Damper, Clutch). Plain names suit utilities (Key Detector). Search for other plugins with the name first.
 - Show a picture after every change to a window, before committing or installing.
 

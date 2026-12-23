@@ -7,22 +7,22 @@
 #define ACCENT_NAME "pink" // what help texts call col::ion. Keep the two in step.
 namespace col {
 using C = juce::Colour;
-const C ground{0xff000000},                       // behind everything
-    well{0xff000000},                             // inside buttons and menus
-    raised{0xff1e2629},                           // faint grid lines and unlit segments
-    rule{0xff434b4f},                             // quiet lines, unlit knob ticks
+const C ground{0xff1b1e20},                       // behind everything
+    well{0xff0e1011},                             // inside buttons and menus
+    raised{0xff31393d},                           // faint grid lines and unlit segments
+    rule{0xff5a6469},                             // quiet lines, unlit knob ticks
     line{0xffffffff},                             // bright outlines
-    faceTop{0xff121719}, faceEnd{0xff060809},     // a menu, top to bottom
-    edgeTop{0xff4b565a}, edgeEnd{0xff262d30},     // the outline of a well
-    keyTop{0xff2c3639}, keyEnd{0xff141a1c},       // anything to press, and knob caps
-    keyLight{0xff839095}, keyShade{0xff343e42},   // its outline, lit from above
+    faceTop{0xff282e31}, faceEnd{0xff1e2225},     // a menu, top to bottom
+    edgeTop{0xff5a666b}, edgeEnd{0xff3a4347},     // the outline of a well
+    keyTop{0xff3d484c}, keyEnd{0xff272e31},       // anything to press, and knob caps
+    keyLight{0xff839095}, keyShade{0xff485358},   // its outline, lit from above
     keyText{0xffdce3e5},                          // words on a button that is off
     text{0xffffffff}, dim{0xffa9b3b7},            // secondary text
     ion{0xffff4da6},                              // the accent: whatever is switched on, or being changed right now
     sig{0xffffffff},                              // the sound itself
     hot{0xffff4da6},                              // the sound where it is being pushed
     limit{0xffffffff},                            // ceilings
-    soundFill{0xff30383b}, soundLine{0xff66727a}, // a spectrum behind other things
+    soundFill{0xff3f494d}, soundLine{0xff7a8790}, // a spectrum behind other things
     bass{0xfff01428}, mids{0xff10b848}, highs{0xff2458ff}; // coloured waveforms
 } // namespace col
 

@@ -661,7 +661,7 @@ void CurveView::paint(juce::Graphics &g) {
                     p.state.getRawParameterValue("bypass")->load() < 0.5f;
     if (!volume)
         drawLabels(g);
-    g.setColour(col::well);
+    g.setColour(col::ground);
     g.fillRect(r.expanded(pad));
     if (focused) { // the curve that Copy, Paste and the rest work on
         g.setColour(col::ion);
