@@ -1,6 +1,6 @@
 #include "PluginEditor.h"
 
-static const juce::Rectangle<float> viewBox{2, 40, 796, 258}, knobBox{12, 304, 776, 160};
+static const juce::Rectangle<float> viewBox{2, 42, 796, 256};
 
 using ::draw::glow;
 
@@ -51,13 +51,13 @@ void View::paint(juce::Graphics &g) {
             if (clipping)
                 glow(g, l, col::text, 1.4f);
             else {
-                g.setColour(col::dim);
+                g.setColour(col::dim.withAlpha(0.6f));
                 g.strokePath(l, juce::PathStrokeType(1));
             }
         }
 
     auto lane = [&](const char *name, float mid, float now, float FlintProcessor::Slice::*gain) {
-        constexpr float half = 17;
+        constexpr float half = 17; // px for 24 dB
         juce::RectangleList<float> bars;
         for (int i = 0; i < count; ++i)
             if (const float h = juce::jlimit(-1.f, 1.f, at(i).*gain / 24) * half; std::abs(h) > 0.3f)
@@ -69,7 +69,7 @@ void View::paint(juce::Graphics &g) {
                 g.fillRect(x, mid + s * half - 0.5f, 6.f, 1.f);
         g.setColour(col::ion);
         g.fillRectList(bars);
-        put(name, {16, mid - 10, 60, 20}, Look::text(14), col::text, juce::Justification::centredLeft);
+        put(name, {16, mid - 10, 60, 20}, Look::text(13), col::dim, juce::Justification::centredLeft);
         put("+24", {x0 - 32, mid - half - 7, 26, 14}, Look::text(12), col::dim, juce::Justification::centredRight);
         put("-24", {x0 - 32, mid + half - 7, 26, 14}, Look::text(12), col::dim, juce::Justification::centredRight);
         put((now > 0.05f ? "+" : "") + juce::String(std::abs(now) < 0.05f ? 0.f : now, 1) + " dB",
@@ -88,18 +88,19 @@ static ui::Knob::Options mainKnob() {
 }
 
 FlintEditor::FlintEditor(FlintProcessor &pr)
-    : Window(pr, 800, 476), p(pr),
+    : Window(pr, 800, 468), p(pr),
       attack(*pr.state.getParameter("attack"), "Attack", "Boosts or softens the initial hit.", mainKnob()),
       sustain(*pr.state.getParameter("sustain"), "Sustain", "Raises or tightens everything after the hit.", mainKnob()),
-      mix(*pr.state.getParameter("mix"), "Dry/Wet", "How much of the shaping reaches the output.", mainKnob()),
-      gain(*pr.state.getParameter("scgain"), "Gain", "Level of the signal Flint reacts to.", mainKnob()),
+      mix(*pr.state.getParameter("mix"), "Dry/Wet", "How much of the shaping reaches the output.", ui::Knob::Options{}),
+      gain(*pr.state.getParameter("scgain"), "Sidechain gain", "Level of the signal Flint reacts to.",
+           ui::Knob::Options{}),
       emphasis(*pr.state.getParameter("emphasis"),
                {{"Off", "React to the full signal."},
                 {"Low", "React below 150 Hz, for kicks."},
                 {"Mid", "React from 200 Hz to 2.5 kHz, for snares."},
                 {"High", "React above 4 kHz, for hats."}},
-               2, 8, 8),
-      external(pr.state, "external", "External", "React to the track you send to this plugin's sidechain input."),
+               2, 6, 6),
+      external(pr.state, "external", "Sidechain", "React to the track you send to this plugin's sidechain input."),
       clip(pr.state, "clip", "Clip", "Keeps the output from going over 0 dBFS."), view(pr) {
     add({&view, &attack, &sustain, &mix, &gain, &emphasis, &external, &listen, &clip});
     listen.setClickingTogglesState(true);
@@ -108,7 +109,7 @@ FlintEditor::FlintEditor(FlintProcessor &pr)
     help(view,
          "The last few seconds. White is the sound, " ACCENT_NAME " is what Flint adds, grey is what it takes away.");
     clip.onStateChange = [this] { view.repaint(); };
-    emphasis.onChange = [this] { body.repaint(knobBox.toNearestInt()); };
+    external.onStateChange = [this] { body.repaint(0, 0, W, 48); };
     p.readSlices([](const auto &) {}); // left over from before the window opened
     open();
     timerCallback();
@@ -142,37 +143,44 @@ void FlintEditor::timerCallback() {
         view.repaint();
     if (const bool c = p.externalConnected; c != connected) {
         connected = c;
-        body.repaint(knobBox.toNearestInt());
+        body.repaint(0, 0, W, 48);
     }
 }
 
 void FlintEditor::draw(juce::Graphics &g) {
-    auto put = [&g](const juce::String &s, juce::Rectangle<int> r, juce::Font f, juce::Colour k,
-                    juce::Justification j) {
-        g.setColour(k);
-        g.setFont(f);
-        g.drawText(s, r, j);
-    };
-    const auto left = juce::Justification::centredLeft;
-    const auto heading = Look::text(theme::smallLabelText, true);
-    put("Flint", {18, 8, 80, 32}, Look::figures(27), col::text, left);
-    put("Transient shaper", {100, 10, 200, 30}, Look::text(14), col::dim, left);
-    put("Emphasis", {376, 304, 176, 18}, heading, col::text, left);
-    put("Sidechain", {572, 304, 100, 18}, heading, col::text, left);
-    const char *const heard[]{"Reacts to everything", "Reacts below 150 Hz", "Reacts 200 Hz to 2.5 kHz",
-                              "Reacts above 4 kHz"};
-    put(heard[juce::jlimit(0, 3, emphasis.value())], {376, 426, 180, 18}, Look::text(13), col::dim, left);
-    put(connected ? "Input connected" : "No input routed", {572, 426, 112, 18}, Look::text(13), col::dim, left);
-    put("Clipping", {590, 10, 84, 30}, Look::text(14), clipHold > 0 ? col::text : col::rule,
-        juce::Justification::centredRight);
+    using J = juce::Justification;
+    ::draw::put(g, "Flint", {18, 10, 90, 34}, Look::figures(25), col::text, J::centredLeft);
+    ::draw::put(g, "Emphasis", emphasis.getBounds().toFloat().withHeight(18).translated(0, -30),
+                Look::text(theme::labelText), col::dim, J::centred);
+    // Only when something needs saying.
+    if (external.getToggleState() && !connected)
+        ::draw::put(g, "No sidechain connected", {120, 12, 300, 30}, Look::text(13), col::dim, J::centredLeft);
+    if (clipHold > 0)
+        ::draw::put(g, "Clipping", {598, 12, 100, 30}, Look::text(13), col::text, J::centredRight);
 }
 void FlintEditor::layout() {
     view.setBounds(viewBox.toNearestInt());
-    clip.setBounds(688, 10, 100, 30);
-    for (int i = 0; auto *k : {&attack, &sustain, &mix})
-        k->setBounds(14 + 114 * i++, 304, 112, 156);
-    emphasis.setBounds(376, 328, 172, 88);
-    external.setBounds(572, 328, 100, 40);
-    listen.setBounds(572, 376, 100, 40);
-    gain.setBounds(681, 304, 112, 156);
+    clip.setBounds(W - 90, 12, 74, 30);
+    // One row, evenly spaced: the two that matter most first and bigger, then what Flint listens to, then the mix.
+    const int top = 306, tall = 148, kh = 126, bh = 30, middle = top + 18 + (tall - 38) / 2;
+    juce::Component side; // stands for Sidechain over Listen
+    const std::pair<juce::Component *, int> items[]{{&attack, 124}, {&sustain, 124}, {&emphasis, 132},
+                                                    {&side, 92},    {&gain, 112},    {&mix, 96}};
+    int used = 0;
+    for (auto &[c, w] : items)
+        used += w;
+    const float gap = (float)(W - 32 - used) / (float)(std::size(items) - 1);
+    float x = 16;
+    for (auto &[c, w] : items) {
+        const int at = juce::roundToInt(x);
+        if (c == &attack || c == &sustain)
+            c->setBounds(at, top, w, tall);
+        else if (c == &gain || c == &mix)
+            c->setBounds(at, middle - 20 - (kh - 40) / 2, w, kh);
+        else
+            c->setBounds(at, middle - bh - 3, w, 2 * bh + 6);
+        x += (float)w + gap;
+    }
+    external.setBounds(side.getBounds().removeFromTop(bh));
+    listen.setBounds(side.getBounds().removeFromBottom(bh));
 }

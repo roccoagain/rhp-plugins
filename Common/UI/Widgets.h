@@ -1,7 +1,7 @@
 #pragma once
 #include "Look.h"
 
-// Ready-made parts for a plugin window. See "Shared look" in ../../CLAUDE.md for an example.
+// Ready-made parts for a plugin window. Damper/Source/PluginEditor.cpp is the example to copy.
 
 // Anything can carry a help text. A window shows the one under the mouse in its help line, or as a pop-up if it has a
 // TooltipWindow.

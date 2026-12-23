@@ -99,7 +99,7 @@ void ClutchEditor::setUpTools() {
                                &CurveView::flip, &CurveView::repeat, &CurveView::clear};
     for (int i = 0; i < 6; ++i) {
         body.addAndMakeVisible(actions[i]);
-        help(actions[i], juce::String(actionHelp[i]) + " Works on the curve with the " ACCENT_NAME " outline.");
+        help(actions[i], juce::String(actionHelp[i]) + " Works on the brighter curve, the one you clicked last.");
         actions[i].onClick = [this, f = run[i]] { (focused().*f)(); };
     }
     int id = 1;

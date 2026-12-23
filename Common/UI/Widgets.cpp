@@ -17,7 +17,7 @@ juce::String helpUnderMouse(const juce::Component &root) {
 static void drawLabel(juce::Graphics &g, const juce::Component &c, const juce::String &label, Knob::Kind kind,
                       bool dimmed) {
     using K = Knob::Kind;
-    g.setColour(dimmed || kind == K::quiet ? col::dim : col::text);
+    g.setColour(dimmed || kind != K::main ? col::dim : col::text);
     g.setFont(Look::text(kind == K::normal ? theme::labelText : theme::smallLabelText, kind == K::main));
     g.drawText(label, c.getLocalBounds().removeFromTop(18), juce::Justification::centred);
 }

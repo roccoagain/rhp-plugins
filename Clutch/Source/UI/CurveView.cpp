@@ -520,7 +520,7 @@ void CurveView::drawLabels(juce::Graphics &g) const {
         const auto b = juce::Rectangle<float>(toX(s.x0) + 1, y, toX(s.x1) - toX(s.x0) - 2, ribbon - 4);
         const bool quiet = s.text == "Live";
         g.setColour(quiet ? col::raised : col::ion.withAlpha(0.2f));
-        g.fillRect(b);
+        g.fillRoundedRectangle(b, 3);
         if (b.getWidth() > juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), s.text) + 4) {
             g.setColour(quiet ? col::dim : col::text);
             g.drawText(s.text, b, juce::Justification::centred, false);
@@ -536,7 +536,7 @@ void CurveView::drawGrid(juce::Graphics &g) const {
         for (double x = tools.grid; x < q - 1.0e-6; x += tools.grid)
             g.fillRect(toX(x / q), r.getY(), 1.f, r.getHeight());
     }
-    for (double x = 0; x <= q + 1.0e-6; x += 1) {
+    for (double x = 1; x < q - 1.0e-6; x += 1) { // no line at either end: it would box the graph in
         const bool strong = std::abs(std::remainder(x, bar)) < 1.0e-6;
         g.setColour(col::rule.withAlpha(strong ? 1.f : 0.75f));
         g.fillRect(toX(x / q), r.getY(), 1.f, r.getHeight());
@@ -545,7 +545,7 @@ void CurveView::drawGrid(juce::Graphics &g) const {
     auto label = [&](double y, const juce::String &s) {
         g.setColour(col::rule.withAlpha(0.6f));
         g.fillRect(r.getX(), toY(y), r.getWidth(), 1.f);
-        g.setColour(col::dim);
+        g.setColour(focused ? col::text : col::dim);
         g.drawText(s, juce::Rectangle<float>(0, toY(y) - 8, axis - 2, 16), juce::Justification::centredRight, false);
     };
     if (volume)
@@ -591,6 +591,8 @@ void CurveView::drawCurve(juce::Graphics &g) const {
     const auto r = plot();
     const auto &pts = curve().points;
     const float zero = toY(0);
+    // The curve that Copy, Paste and the rest work on is at full strength, the other one softer.
+    const auto pink = focused ? col::ion : col::ground.interpolatedWith(col::ion, 0.6f);
     juce::Path line, jumps, area;
     for (size_t i = 0; i + 1 < pts.size(); ++i) {
         const auto &a = pts[i], &b = pts[i + 1];
@@ -623,14 +625,14 @@ void CurveView::drawCurve(juce::Graphics &g) const {
     const float dash[]{3, 4};
     juce::Path dotted;
     juce::PathStrokeType(1.2f).createDashedStroke(dotted, jumps, dash, 2);
-    g.setColour(col::ion.withAlpha(0.8f));
+    g.setColour(pink.withAlpha(0.8f));
     g.fillPath(dotted);
     if (hover.what == Over::Jump && hover.index + 1 < (int)pts.size()) {
         const auto &a = pts[(size_t)hover.index], &b = pts[(size_t)hover.index + 1];
         g.drawLine({at(a.x, a.y), at(b.x, b.y)}, 2.5f);
     }
     for (auto [w, a] : {std::pair{6.f, 0.16f}, {2.f, 1.f}}) {
-        g.setColour(col::ion.withAlpha(a));
+        g.setColour(pink.withAlpha(a));
         g.strokePath(line, juce::PathStrokeType(w, juce::PathStrokeType::curved));
     }
     if (hover.what == Over::Line && hover.index + 1 < (int)pts.size()) {
@@ -649,9 +651,9 @@ void CurveView::drawCurve(juce::Graphics &g) const {
         const float d = on ? 11 : size;
         const auto b = juce::Rectangle<float>(d, d).withCentre(at(pts[(size_t)i].x, pts[(size_t)i].y));
         g.setColour(on ? col::ion : col::ground);
-        g.fillRect(b);
-        g.setColour(col::text);
-        g.drawRect(b, 1.3f);
+        g.fillRoundedRectangle(b, 2);
+        g.setColour(focused ? col::text : col::dim);
+        g.drawRoundedRectangle(b, 2, 1.3f);
     }
     juce::ignoreUnused(r);
 }
@@ -663,10 +665,6 @@ void CurveView::paint(juce::Graphics &g) {
         drawLabels(g);
     g.setColour(col::ground);
     g.fillRect(r.expanded(pad));
-    if (focused) { // the curve that Copy, Paste and the rest work on
-        g.setColour(col::ion);
-        g.drawRect(r.expanded(pad), 1.f);
-    }
     if (hasSelection()) {
         const auto s = r.expanded(0, pad - 1).withLeft(toX(from)).withRight(toX(to));
         g.setColour(col::text.withAlpha(0.14f));

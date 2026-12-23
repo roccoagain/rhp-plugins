@@ -85,19 +85,18 @@ void draw::glow(juce::Graphics &g, const juce::Path &t, juce::Colour k, float w)
         g.strokePath(t, juce::PathStrokeType(w * m, juce::PathStrokeType::curved));
     }
 }
+// The lit part gets brighter towards the value, so a long bar does not shout.
 void draw::segments(juce::Graphics &g, juce::Rectangle<float> r, float amount, juce::Colour k, float step, float from) {
-    juce::RectangleList<float> a, b;
-    for (float x = r.getX(); x + step - 1.5f <= r.getRight() + 0.1f; x += step) {
-        const float u = (x - r.getX()) / r.getWidth();
-        const bool on = from > 0 ? u + 0.5f * step / r.getWidth() > std::min(from, amount) &&
-                                       u + 0.5f * step / r.getWidth() < std::max(from, amount)
-                                 : u < amount;
-        (on ? a : b).addWithoutMerging({x, r.getY(), step - 1.5f, r.getHeight()});
+    const int count = (int)((r.getWidth() + 1.6f) / step);
+    const float lo = from > 0 ? std::min(from, amount) : 0, hi = from > 0 ? std::max(from, amount) : amount;
+    for (int i = 0; i < count; ++i) {
+        const float u = ((float)i + 0.5f) * step / r.getWidth();
+        const bool on = u > lo && u < hi;
+        const float near = !on ? 0 : amount >= from ? (u - lo) / (hi - lo) : (hi - u) / (hi - lo);
+        g.setColour(on ? col::raised.interpolatedWith(k, theme::litFrom + (1 - theme::litFrom) * near * near)
+                       : col::raised);
+        g.fillRect(r.getX() + (float)i * step, r.getY(), step - 1.5f, r.getHeight());
     }
-    g.setColour(col::raised);
-    g.fillRectList(b);
-    g.setColour(k);
-    g.fillRectList(a);
 }
 // Time left, as a dial that fills while something listens.
 void draw::countdown(juce::Graphics &g, juce::Point<float> c, float rad, float progress, const juce::String &big,
@@ -180,22 +179,29 @@ void Look::drawRotarySlider(juce::Graphics &g, int x, int y, int w, int h, float
     const float rad = d / 2, a = a0 + pos * (a1 - a0);
     const float z = zeroOf(s);
     const bool live = s.isMouseOverOrDragging() || s.hasKeyboardFocus(true);
-    juce::Path lit, unlit;
+    juce::Path unlit;
     using namespace theme;
     constexpr int ticks = knobTicks;
     for (int i = 0; i <= ticks; ++i) {
         const float u = (float)i / ticks, b = a0 + u * (a1 - a0);
         const bool on = u >= std::min(z, pos) - 0.005f && u <= std::max(z, pos) + 0.005f;
-        auto &t = on ? lit : unlit;
-        t.startNewSubPath(c.getPointOnCircumference(rad - 1 - (i % knobLongEvery ? knobTick : knobLongTick), b));
-        t.lineTo(c.getPointOnCircumference(rad - 1, b));
+        const auto in = c.getPointOnCircumference(rad - 1 - (i % knobLongEvery ? knobTick : knobLongTick), b),
+                   out = c.getPointOnCircumference(rad - 1, b);
+        if (!on) {
+            unlit.startNewSubPath(in);
+            unlit.lineTo(out);
+            continue;
+        }
+        // Brighter towards the pointer, like the straight bars.
+        const float reach = std::abs(pos - z), near = reach < 0.01f ? 1 : juce::jmin(1.f, std::abs(u - z) / reach),
+                    bright = litFrom + (1 - litFrom) * near * near;
+        g.setColour(col::ion.withAlpha(halo * bright));
+        g.drawLine({in, out}, knobLitWidth + 4);
+        g.setColour(col::raised.interpolatedWith(col::ion, bright));
+        g.drawLine({in, out}, knobLitWidth);
     }
     g.setColour(col::rule);
     g.strokePath(unlit, juce::PathStrokeType(knobTickWidth));
-    g.setColour(col::ion.withAlpha(halo));
-    g.strokePath(lit, juce::PathStrokeType(knobLitWidth + 4));
-    g.setColour(col::ion);
-    g.strokePath(lit, juce::PathStrokeType(knobLitWidth));
     const float gap = juce::jlimit(8.f, 13.f, rad * 0.36f), k = rad - gap;
     auto disc = [c](float q) { return juce::Rectangle<float>(2 * q, 2 * q).withCentre(c); };
     if (knobCircle) { // a cap lit from above, with a slightly hollow top

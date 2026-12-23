@@ -6,19 +6,12 @@
 static const juce::Point<float> centre{202, 208};
 static const juce::Rectangle<float> strips{18, 482, 368, 22};
 
-// A thin bar that gets brighter towards its end. The label sits to its left.
+// A thin bar with its label to the left.
 static void strip(juce::Graphics &g, int row, const char *name, float labelWidth, float amount, juce::Colour k) {
     const auto r = strips.withHeight(6).translated(0, (float)row * 16);
     ::draw::put(g, name, r.withWidth(labelWidth).expanded(0, 6), Look::text(12.5f), col::dim,
                 juce::Justification::centredLeft);
-    const auto bar = r.withTrimmedLeft(labelWidth);
-    constexpr float step = 4;
-    const int count = (int)(bar.getWidth() / step), lit = juce::roundToInt(amount * (float)count);
-    for (int i = 0; i < count; ++i) {
-        const float u = (float)(i + 1) / (float)std::max(1, lit);
-        g.setColour(i < lit ? col::raised.interpolatedWith(k, 0.45f + 0.55f * u * u) : col::raised);
-        g.fillRect(bar.getX() + (float)i * step, bar.getY(), step - 1.5f, bar.getHeight());
-    }
+    ::draw::segments(g, r.withTrimmedLeft(labelWidth), amount, k, 4);
 }
 
 juce::String TelemetryEditor::keyName(int key, bool minor) {

@@ -209,8 +209,8 @@ static void window() {
     };
     auto count = [](const juce::Image &i, juce::Rectangle<int> a, auto test) { return countPixels(i, a, test); };
     auto accent = like(col::ion);
-    const juce::Rectangle<int> wave(200, 94, 1200, 290), attackUp(212, 394, 1170, 38), sustainDown(212, 540, 1170, 38),
-        lit(1180, 20, 170, 60);
+    const juce::Rectangle<int> wave(200, 98, 1200, 290), attackUp(212, 398, 1170, 38), sustainDown(212, 544, 1170, 38),
+        lit(1200, 24, 196, 60);
     pump(0.1);
     const auto idle = snap();
     save(idle, "-idle");
@@ -244,6 +244,20 @@ static void window() {
     const auto hot = snap();
     save(hot, "-clipping");
     check(count(hot, lit, white) > 50, "Clipping lights up");
+    {
+        const juce::Rectangle<int> top(240, 24, 500, 60);
+        auto said = [&] {
+            pump(0.1);
+            return count(snap(), top, [](juce::Colour c) { return c.getBrightness() > 0.4f; });
+        };
+        const int before = said();
+        r.p.externalConnected = false;
+        r.set("external", 1);
+        const int warned = said();
+        save(snap(), "-sidechain");
+        r.set("external", 0);
+        check(before == 0 && warned > 50 && said() == 0, "an unconnected sidechain is mentioned at the top, only then");
+    }
     if (auto *em = kit::find<ui::Choice>(*e)) {
         em->buttons[3]->onClick();
         check(*r.p.state.getRawParameterValue("emphasis") > 2.5f && em->value() == 3 &&

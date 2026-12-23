@@ -42,12 +42,14 @@ constexpr float lineWidth = 1, focusWidth = 2;
 constexpr float overFill = 0.10f, onFill = 0.38f, downFill = 0.48f; // how strongly the accent fills a button
 constexpr float halo = 0.16f;                                       // the glow round lit ticks and lights; 0 = none
 
+constexpr float litFrom = 0.45f; // how bright the start of a lit bar or knob ring is; the end is always 1
+
 // Knobs: a ring of ticks round a circle with a pointer.
 constexpr int knobTicks = 40, knobLongEvery = 10;
 constexpr float knobTick = 5, knobLongTick = 7, knobTickWidth = 1.2f, knobLitWidth = 2, knobPointerWidth = 2;
 constexpr bool knobCircle = true;
 
 // Straight sliders.
-constexpr float sliderHeight = 8, sliderSegment = 5; // sliderSegment 0 = one solid bar
+constexpr float sliderHeight = 6, sliderSegment = 4; // sliderSegment 0 = one solid bar
 constexpr float sliderHandle = 20, sliderHandleWidth = 3;
 } // namespace theme

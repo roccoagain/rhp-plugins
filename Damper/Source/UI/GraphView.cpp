@@ -135,8 +135,10 @@ void GraphView::paint(juce::Graphics &g) {
     g.setFont(Look::text(12));
     for (float hz : {20.f, 50.f, 100.f, 200.f, 500.f, 1000.f, 2000.f, 5000.f, 10000.f, 20000.f}) {
         const float x = xOf(hz);
-        g.setColour(col::raised);
-        g.drawVerticalLine((int)x, r.getY(), r.getBottom());
+        if (hz > 20 && hz < 20000) { // no line at either end: it would box the graph in
+            g.setColour(col::raised);
+            g.drawVerticalLine((int)x, r.getY(), r.getBottom());
+        }
         g.setColour(col::dim);
         g.drawText(hz >= 1000 ? juce::String(hz / 1000, 0) + "k" : juce::String(hz, 0), (int)x - 24,
                    (int)r.getBottom() + 3, 48, 16, J::centred);
@@ -145,32 +147,43 @@ void GraphView::paint(juce::Graphics &g) {
     const float cutRange = std::max(24.f, p.value("maxcut") * 10 / 9);
     for (int d = 0; (float)d < cutRange - 3; d += 6) { // cuts, on the right
         const float y = r.getY() + (float)d / cutRange * r.getHeight();
-        g.setColour(col::raised);
-        g.drawHorizontalLine((int)y, r.getX(), r.getRight());
-        g.setColour(col::ion);
+        if (d > 0) {
+            g.setColour(col::raised);
+            g.drawHorizontalLine((int)y, r.getX(), r.getRight());
+        }
+        g.setColour(col::raised.interpolatedWith(col::ion, 0.75f));
         g.drawText(d == 0 ? "0" : "-" + juce::String(d), (int)r.getRight() + 4, (int)y - (d == 0 ? 2 : 8), 32, 16,
                    J::left);
     }
     for (int s : {24, 12, 0, -12, -24}) { // sensitivity, on the left
-        g.setColour(col::text);
+        g.setColour(col::dim);
         g.drawText((s > 0 ? "+" : "") + juce::String(s), 0, (int)yOf((float)s) - 8, 31, 16, J::right);
     }
     g.saveState();
     g.reduceClipRegion(r.toNearestInt());
     auto x = [&](size_t i) { return r.getX() + r.getWidth() * (float)i / damper::gridSize; };
 
-    juce::Path sound;
+    juce::Path sound, edge; // edge: only the top of it
     sound.startNewSubPath(r.getBottomLeft());
-    for (size_t i = 0; i < level.size(); ++i)
-        sound.lineTo(x(i), juce::jmap(juce::jlimit(-84.f, 0.f, level[i]), -84.f, 0.f, r.getBottom(), r.getY()));
+    for (size_t i = 0; i < level.size(); ++i) {
+        const juce::Point<float> q(x(i),
+                                   juce::jmap(juce::jlimit(-84.f, 0.f, level[i]), -84.f, 0.f, r.getBottom(), r.getY()));
+        sound.lineTo(q);
+        if (i == 0)
+            edge.startNewSubPath(q);
+        else
+            edge.lineTo(q);
+    }
     sound.lineTo(r.getBottomRight());
     sound.closeSubPath();
-    g.setColour(col::soundFill);
+    g.setGradientFill(juce::ColourGradient::vertical(col::soundFill, r.getY() + r.getHeight() * 0.3f,
+                                                     col::soundFill.withAlpha(0.25f), r.getBottom()));
     g.fillPath(sound);
     g.setColour(col::soundLine);
-    g.strokePath(sound, juce::PathStrokeType(1));
+    g.strokePath(edge, juce::PathStrokeType(1.2f, juce::PathStrokeType::curved));
 
-    juce::Path taken, held2;
+    juce::Path taken, held2, now;
+    bool drawing = false;
     taken.startNewSubPath(r.getTopLeft());
     auto cy = [&](float c) { return r.getY() + c / cutRange * r.getHeight(); };
     for (size_t i = 0; i < cut.size(); ++i) {
@@ -179,14 +192,21 @@ void GraphView::paint(juce::Graphics &g) {
             held2.startNewSubPath(x(i), cy(peak[i]));
         else
             held2.lineTo(x(i), cy(peak[i]));
+        // The line itself shows only where something is being cut, down one side and up the other.
+        const bool cutting = cut[i] >= 0.1f;
+        if (cutting && !drawing)
+            now.startNewSubPath(x(i > 0 ? i - 1 : 0), cy(i > 0 ? cut[i - 1] : 0));
+        if (cutting || drawing)
+            now.lineTo(x(i), cy(cut[i]));
+        drawing = cutting;
     }
     taken.lineTo(r.getTopRight());
     taken.closeSubPath();
     g.setColour(col::ion.withAlpha(0.35f));
     g.fillPath(taken);
     g.setColour(col::ion);
-    g.strokePath(taken, juce::PathStrokeType(1.6f));
-    g.setColour(col::ion.withAlpha(0.4f));
+    g.strokePath(now, juce::PathStrokeType(1.8f, juce::PathStrokeType::curved));
+    g.setColour(col::ion.withAlpha(0.3f));
     g.strokePath(held2, juce::PathStrokeType(1));
 
     const auto bands = p.bands();
@@ -199,7 +219,7 @@ void GraphView::paint(juce::Graphics &g) {
             sens.lineTo(px, y);
     }
     g.setColour(col::text);
-    g.strokePath(sens, juce::PathStrokeType(1.8f));
+    g.strokePath(sens, juce::PathStrokeType(1.8f, juce::PathStrokeType::curved));
     g.restoreState();
 
     for (int i = 0; i < damper::maxBands; ++i)

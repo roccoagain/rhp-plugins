@@ -140,7 +140,7 @@ void DamperEditor::draw(juce::Graphics &g) {
         text("Band " + juce::String(shownBand + 1), 18, 356, 70, 28, 15, col::ion, true);
         int i = 0;
         for (auto *s : {"Frequency", "Sensitivity", "Width", "Focus"})
-            text(s, 222 + 202 * i++, 340, 120, 18, 12, col::dim);
+            text(s, 228 + 202 * i++, 340, 120, 18, 12, col::dim);
     }
     g.setColour(col::dim);
     g.setFont(Look::text(13));
