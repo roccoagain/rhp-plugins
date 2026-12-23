@@ -65,6 +65,41 @@ static int score(const juce::File &list, Share share) {
     return 0;
 }
 
+// follow <list> [2/5] [seconds]: the readings once a second while each labelled file plays (as in score), as key:bpm.
+// The file after it on the list then cuts in with no gap, which shows how long the new answer takes.
+static int follow(const juce::File &list, Share share, int seconds) {
+    juce::StringArray lines;
+    list.readLines(lines);
+    for (int i = 0; i < lines.size(); ++i) {
+        if (!share.mine(i))
+            continue;
+        Rig r;
+        juce::String line;
+        for (int turn = 0; turn < 2; ++turn) {
+            const auto part = juce::StringArray::fromTokens(lines[(i + turn) % lines.size()], "|", "");
+            double rate = 48000;
+            if (part.size() != 3 || !juce::File(part[2]).existsAsFile())
+                break;
+            const auto loop = readAudio(juce::File(part[2]), rate);
+            if (loop.getNumSamples() < rate)
+                break;
+            line << (turn ? "|" : "") << part[0] << "|" << part[1] << "|";
+            for (int sec = 0; sec < seconds; ++sec) {
+                auto b = make(48000, 1, 2, [&](double t, int c) {
+                    const double at = std::fmod((sec + t) * rate, loop.getNumSamples() - 1.0);
+                    const int n = (int)at, ch = c % loop.getNumChannels();
+                    const float f = (float)(at - n);
+                    return loop.getSample(ch, n) * (1 - f) + loop.getSample(ch, n + 1) * f;
+                });
+                r.run(b);
+                line << (r.l.key < 0 ? -1 : r.l.key + (r.l.minor ? 12 : 0)) << ":" << n1(r.l.bpm) << " ";
+            }
+        }
+        std::cout << line << "\n";
+    }
+    return 0;
+}
+
 // Chords from a key (the 1st, 4th, 5th and 1st again), each a bar long at 120 bpm, with bright overtones, a bass and a
 // kick. cents puts the whole band out of tune.
 static Buf chords(int key, bool minor, double sec, double cents = 0, double rate = 48000) {
@@ -112,10 +147,18 @@ static void tempoChecks() {
         r.run(end);
         check(std::abs(r.l.bpm - 128) < 0.2, "a held note at the end does not lose the tempo: " + n1(r.l.bpm));
     }
+    int wrong = 0;
+    for (int seed = 1; seed <= 8; ++seed) {
+        juce::Random dice(seed);
+        Rig r;
+        r.process(make(48000, 20, 2, [&](double, int) { return dice.nextFloat() * 0.4f - 0.2f; }));
+        wrong += r.l.bpm > 0;
+    }
+    check(wrong == 0, "noise has no tempo: " + juce::String(wrong) + " of 8 had one");
     Rig r;
     auto n = noise(20);
     r.run(n);
-    check(juce::exactlyEqual(r.l.bpm.load(), 0.f), "noise has no tempo: " + n1(r.l.bpm));
+    check(juce::exactlyEqual(r.l.bpm.load(), 0.f), "nor does the kit's noise: " + n1(r.l.bpm));
 }
 
 static void keyChecks() {
@@ -156,6 +199,28 @@ static void keyChecks() {
           "DJ codes");
 }
 
+// The music changes with no gap, and the readings go along without being told.
+static void followChecks() {
+    kit::section("Follow");
+    {
+        Rig r;
+        r.process(chords(9, true, 2));
+        check(r.l.key >= 0, "a key shows within 2 s: " + r.keyText());
+        r.process(chords(9, true, 58));
+        check(r.keyText() == "A minor", "a minute of A minor: " + r.keyText());
+        r.process(chords(3, false, 20));
+        check(r.keyText() == "Eb major", "20 s after a change of key: " + r.keyText());
+    }
+    Rig r;
+    auto before = beat(4, 100), more = beat(56, 100), after = beat(15, 140);
+    r.run(before);
+    check(r.l.bpm > 0, "a tempo shows within 4 s: " + n1(r.l.bpm));
+    r.run(more);
+    check(std::abs(r.l.bpm - 100) < 0.2, "a minute at 100 bpm: " + n1(r.l.bpm));
+    r.run(after);
+    check(std::abs(r.l.bpm - 140) < 0.3, "15 s after a change to 140: " + n1(r.l.bpm));
+}
+
 static void plugin() {
     kit::section("Plugin");
     const auto in = chords(9, true, 16);
@@ -170,8 +235,6 @@ static void plugin() {
     check(r.keyText() == "A minor" && r.l.bpm > 0, "and a long silence");
     r.process(chords(3, false, 10));
     check(r.keyText() == "Eb major", "but new sound after it starts afresh: " + r.keyText());
-    r.l.restart();
-    check(r.l.key < 0 && r.l.heard <= 0 && r.l.bpm <= 0, "Restart clears at once");
 
     Host<KeyDetectorProcessor> mono(48000, 4096, false);
     check(kit::layout(mono.p, juce::AudioChannelSet::mono()), "mono is accepted");
@@ -215,8 +278,6 @@ static void window() {
     const int ringLit = lit(), numberLit = white();
     check(ringLit > 1000 && numberLit > 300,
           "notes light the ring (" + juce::String(ringLit) + "), the tempo shows (" + juce::String(numberLit) + ")");
-    ed.restart.onClick();
-    check(r.l.key < 0 && lit() == 0, "Restart button works");
     ed.setSize(808, 1168);
     ms([&] { snapshot(ed, 1); });
     const double t = ms([&] { snapshot(ed, 1); });
@@ -241,6 +302,9 @@ int main(int argc, char **argv) {
     if (what == "score" && argc > 2)
         return score(juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]),
                      Share::parse(argc > 3 ? argv[3] : "0/1"));
+    if (what == "follow" && argc > 2)
+        return follow(juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]),
+                      Share::parse(argc > 3 ? argv[3] : "0/1"), argc > 4 ? std::max(1, atoi(argv[4])) : 30);
     if (what == "snapshot") { // snapshot <folder> [sound file]: listening, then with a reading
         const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(KIT_PLUGIN_DIR) + "/Previews");
         double rate = 48000;
@@ -259,8 +323,12 @@ int main(int argc, char **argv) {
         std::cout << savePng(snapshot(*ed), dir.getChildFile("Key Detector.png")).getFullPathName() << "\n";
         return 0;
     }
-    for (auto [n, f] :
-         {std::pair{"tempo", tempoChecks}, {"key", keyChecks}, {"plugin", plugin}, {"window", window}, {"cpu", cpu}})
+    for (auto [n, f] : {std::pair{"tempo", tempoChecks},
+                        {"key", keyChecks},
+                        {"follow", followChecks},
+                        {"plugin", plugin},
+                        {"window", window},
+                        {"cpu", cpu}})
         if (what == "all" || what == n)
             f();
     return summary();

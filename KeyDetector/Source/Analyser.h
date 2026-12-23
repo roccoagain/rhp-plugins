@@ -5,6 +5,7 @@
 
 // Works out the key and tempo of whatever is playing. The audio thread only drops sound into a queue with push(); a
 // background thread calls work(), which does everything else. The window reads the atomics.
+// The readings are moving averages over the last several seconds, so they follow the music by themselves.
 class Analyser {
 public:
     // The readings. key: 0 = C to 11 = B, or -1 when there is none. bpm: 0 when there is none.
@@ -12,10 +13,10 @@ public:
     std::atomic<bool> minor{false};
     std::atomic<int> runnerUp{-1}; // the next best key when it is nearly as likely, + 12 for minor, or -1
     std::atomic<float> bpm{0};
-    std::atomic<float> keySure{0}, bpmSure{0};       // 0..1
-    std::atomic<float> heard{0};                     // seconds of sound since the last start
-    std::array<std::atomic<float>, 12> notes{};      // how much of each note there is, loudest = 1
-    static constexpr float keyWait = 6, bpmWait = 8; // seconds of sound needed before each reading
+    std::atomic<float> keySure{0}, bpmSure{0};          // 0..1
+    std::atomic<float> heard{0};                        // seconds of sound since the last long silence
+    std::array<std::atomic<float>, 12> notes{};         // how much of each note there is, loudest = 1
+    static constexpr float keyWait = 1.5f, bpmWait = 3; // seconds of sound needed before the first reading
 
     void prepare(double sampleRate) {
         const juce::ScopedLock hold(lock);
@@ -51,11 +52,6 @@ public:
         });
     }
     // Any thread but the audio thread.
-    void restart() {
-        const juce::ScopedLock hold(lock);
-        queue.read(queue.getNumReady());
-        clear();
-    }
     void work() {
         const juce::ScopedLock hold(lock);
         if (rate <= 0)
@@ -68,9 +64,10 @@ public:
     }
 
 private:
-    static constexpr int beatSize = 2048, keySize = 8192, bands = 40, history = 4096; // about 40 s of beats
-    static constexpr float quiet = 0.0005f;                                           // -66 dB counts as silence
-    static constexpr double keyMemory = 60;                                           // seconds
+    static constexpr int beatSize = 2048, keySize = 8192, bands = 40, history = 4096;
+    static constexpr float quiet = 0.0005f; // -66 dB counts as silence
+    // Seconds. Shorter follows a change sooner but flickers more: measure with "follow" before changing these.
+    static constexpr double keyMemory = 10, beatMemory = 12;
     static float hann(int i, int n) {
         return 0.5f - 0.5f * std::cos(juce::MathConstants<float>::twoPi * (float)i / (float)n);
     }
@@ -194,7 +191,7 @@ private:
         return i + 1 >= history ? 0 : same[(size_t)i] + f * (same[(size_t)i + 1] - same[(size_t)i]);
     }
     void findTempo() {
-        const int n = onsetCount;
+        const int n = std::min(onsetCount, (int)(beatMemory * frameRate));
         std::fill(work2.begin(), work2.end(), 0.f);
         // Take away the local average, so only the hits are left.
         const int half = (int)(frameRate * 0.4);
@@ -278,7 +275,8 @@ private:
             best = to;
         }
         bpmSure = (float)juce::jlimit(0.0, 1.0, bestScore / 0.4);
-        bpm = bestScore > 0.06 ? (float)best : 0.f;
+        // Noise repeats itself by chance, more so the less there is of it, so little sound needs better proof.
+        bpm = bestScore > std::max(0.07, 60.0 / n) ? (float)best : 0.f;
     }
 
     // ---------------------------------------------------------------- Key
@@ -346,17 +344,25 @@ private:
                 best = i;
         // Stay with the key already showing unless another is clearly better, so it does not flicker.
         const int shown = key < 0 ? -1 : key + (minor ? 12 : 0);
-        if (shown >= 0 && fit[(size_t)best] < fit[(size_t)shown] + 0.015)
+        if (shown >= 0 && fit[(size_t)best] < fit[(size_t)shown] + 0.05)
             best = shown;
         int runner = -1;
         for (int i = 0; i < 24; ++i)
             if (i != best && (runner < 0 || fit[(size_t)i] > fit[(size_t)runner]))
                 runner = i;
         const double most = fit[(size_t)best], ahead = most - fit[(size_t)runner];
-        keySure = (float)juce::jlimit(0.0, 1.0, (most - 0.3) * 0.8 + ahead * 3);
-        runnerUp = most > 0.4 && ahead < 0.12 ? runner : -1;
+        // In noise every note is about as strong. Music measures 0.4 or more here, noise mostly under 0.35.
+        const double mean = std::accumulate(chroma.begin(), chroma.end(), 0.0) / 12;
+        double uneven = 0;
+        for (double c : chroma)
+            uneven += (c - mean) * (c - mean) / 12;
+        uneven = std::sqrt(uneven) / mean;
+        const bool clear = most > 0.4 && uneven > 0.35;
+        keySure = (float)(juce::jlimit(0.0, 1.0, (most - 0.3) * 0.8 + ahead * 3) *
+                          juce::jlimit(0.0, 1.0, (uneven - 0.2) / 0.3));
+        runnerUp = clear && ahead < 0.12 ? runner : -1;
         minor = best >= 12;
-        key = most > 0.4 ? best % 12 : -1;
+        key = clear ? best % 12 : -1;
     }
 
     // How well each key fits, -1..1: 12 major, then 12 minor. The profiles say how much of each note a key usually has,

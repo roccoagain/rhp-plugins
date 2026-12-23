@@ -15,16 +15,9 @@ juce::String KeyDetectorEditor::camelot(int key, bool minor) {
 }
 
 KeyDetectorEditor::KeyDetectorEditor(KeyDetectorProcessor &pr) : Window(pr, 404, 584), p(pr) {
-    help(restart, "Forgets everything and listens again. Press it when the track moves on to a different song.");
-    restart.onClick = [this] {
-        p.analyser.restart();
-        body.repaint();
-    };
-    add({&restart});
     open();
     startTimerHz(20);
 }
-void KeyDetectorEditor::layout() { restart.setBounds(288, 12, 100, 30); }
 juce::String KeyDetectorEditor::helpText() const {
     if (const auto s = helpUnderMouse(); s.isNotEmpty())
         return s;
@@ -41,8 +34,7 @@ juce::String KeyDetectorEditor::helpText() const {
         if (sure.contains(m))
             return "How clear each answer is. If a bar is short, play a fuller part of the song and check by ear.";
     }
-    return p.analyser.heard <= 0 ? "Play the track. The key takes 6 seconds and the BPM 8."
-                                 : "Keeps listening while the track plays. Press Restart for a different song.";
+    return "Follows the last 10 seconds or so of the track.";
 }
 void KeyDetectorEditor::draw(juce::Graphics &g) {
     using namespace ::draw;
@@ -83,11 +75,9 @@ void KeyDetectorEditor::draw(juce::Graphics &g) {
                      : col::dim);
     }
 
-    // What a reading says before there is one.
-    auto left = [&](float wait) { return juce::String(juce::roundToInt(std::ceil(wait - heard))); };
-    if (heard < Analyser::keyWait) {
-        countdown(g, c, inner - 12, heard / Analyser::keyWait, heard > 0 ? left(Analyser::keyWait) : "--",
-                  heard > 0 ? "listening" : "play the track", heard > 0);
+    if (heard < l.keyWait) {
+        put(g, "--", {c.x - 80, c.y - 34, 160, 50}, Look::figures(50), col::dim);
+        put(g, heard > 0 ? "listening" : "play the track", {c.x - 80, c.y + 20, 160, 18}, Look::text(13), col::dim);
     } else if (key < 0) {
         put(g, "--", {c.x - 80, c.y - 34, 160, 50}, Look::figures(50), col::dim);
         put(g, "no clear key", {c.x - 80, c.y + 20, 160, 18}, Look::text(13), col::dim);
@@ -113,13 +103,8 @@ void KeyDetectorEditor::draw(juce::Graphics &g) {
         side(26, bpm / 2, "Half");
         side(298, bpm * 2, "Double");
     } else {
-        put(g, heard > 0 && heard < Analyser::bpmWait ? left(Analyser::bpmWait) : juce::String("--"), number,
-            Look::figures(54), col::dim);
-        put(g,
-            heard <= 0                  ? "BPM"
-            : heard < Analyser::bpmWait ? "seconds to BPM"
-                                        : "no steady beat",
-            under, Look::text(13), col::dim);
+        put(g, "--", number, Look::figures(54), col::dim);
+        put(g, heard < l.bpmWait ? "BPM" : "no steady beat", under, Look::text(13), col::dim);
     }
     for (int i = 0; i < 2; ++i) {
         const float y = sure.getY() + 6 + (float)i * 18;

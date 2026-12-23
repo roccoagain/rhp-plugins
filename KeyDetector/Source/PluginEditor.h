@@ -6,13 +6,12 @@
 class KeyDetectorEditor : public ui::Window, private juce::Timer {
 public:
     explicit KeyDetectorEditor(KeyDetectorProcessor &);
-    juce::TextButton restart{"Restart"};
     static juce::String keyName(int key, bool minor);
     static juce::String camelot(int key, bool minor); // the DJ code: keys one step apart mix well
 
 private:
     void timerCallback() override { body.repaint(); }
-    void layout() override;
+    void layout() override {}
     void draw(juce::Graphics &) override;
     juce::String helpText() const;
 
