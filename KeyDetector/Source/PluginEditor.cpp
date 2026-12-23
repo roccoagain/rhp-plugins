@@ -2,8 +2,7 @@
 #include <Dial.h>
 #include <Notes.h>
 
-static const juce::Rectangle<float> frame{16, 54, 372, 474}, dial{16, 54, 372, 316}, tempo{16, 376, 372, 86},
-    sure{30, 474, 344, 42};
+static const juce::Rectangle<float> dial{16, 54, 372, 316}, sure{18, 474, 368, 34};
 
 juce::String KeyDetectorEditor::keyName(int key, bool minor) {
     return key < 0 ? juce::String("--") : juce::String(dsp::keyNames[(size_t)key]) + (minor ? " minor" : " major");
@@ -14,27 +13,9 @@ juce::String KeyDetectorEditor::camelot(int key, bool minor) {
     return juce::String((7 + fifths) % 12 + 1) + (minor ? "A" : "B");
 }
 
-KeyDetectorEditor::KeyDetectorEditor(KeyDetectorProcessor &pr) : Window(pr, 404, 584), p(pr) {
+KeyDetectorEditor::KeyDetectorEditor(KeyDetectorProcessor &pr) : Window(pr, 404, 526), p(pr) {
     open();
     startTimerHz(20);
-}
-juce::String KeyDetectorEditor::helpText() const {
-    if (const auto s = helpUnderMouse(); s.isNotEmpty())
-        return s;
-    if (isMouseOver(true)) {
-        const auto m = body.getMouseXYRelative().toFloat();
-        if (dial.contains(m))
-            return "Long bars are notes heard more, " ACCENT_NAME
-                   " ones are in the key. The code (like 8A) is for DJs: the same or next number mixes well. \"Or\" is "
-                   "a "
-                   "close second.";
-        if (tempo.contains(m))
-            return "Beats per minute. Half and double are the same beat counted slower or faster, so use whichever "
-                   "feels right.";
-        if (sure.contains(m))
-            return "How clear each answer is. If a bar is short, play a fuller part of the song and check by ear.";
-    }
-    return "Follows the last 10 seconds or so of the track.";
 }
 void KeyDetectorEditor::draw(juce::Graphics &g) {
     using namespace ::draw;
@@ -44,7 +25,6 @@ void KeyDetectorEditor::draw(juce::Graphics &g) {
     const bool minor = l.minor;
     const float bpm = l.bpm, heard = l.heard;
     put(g, "Key Detector", {18, 10, 220, 34}, Look::figures(25), col::text, J::centredLeft);
-    panel(g, frame);
 
     // The ring: a bar for each note, C at the top.
     const juce::Point<float> c(dial.getCentreX(), dial.getY() + 160);
@@ -89,9 +69,6 @@ void KeyDetectorEditor::draw(juce::Graphics &g) {
             put(g, "or " + keyName(other % 12, other >= 12), {c.x - 80, c.y + 40, 160, 18}, Look::text(13), col::dim);
     }
 
-    g.setColour(col::rule);
-    g.fillRect(30.f, 372.f, 344.f, 1.f);
-    g.fillRect(30.f, 466.f, 344.f, 1.f);
     const juce::Rectangle<float> number(102, 380, 200, 56), under(102, 438, 200, 18);
     if (bpm > 0) {
         put(g, juce::String(bpm, 1), number, Look::figures(54), col::text);
@@ -112,7 +89,4 @@ void KeyDetectorEditor::draw(juce::Graphics &g) {
             J::centredLeft);
         segments(g, {sure.getX() + 116, y, sure.getWidth() - 116, 8}, i ? l.bpmSure : l.keySure, col::ion);
     }
-    g.setColour(col::dim);
-    g.setFont(Look::text(13));
-    g.drawFittedText(helpText(), {18, 534, 368, 46}, J::topLeft, 3, 1.f);
 }

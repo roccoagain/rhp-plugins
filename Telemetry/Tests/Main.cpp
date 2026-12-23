@@ -118,7 +118,7 @@ static void window() {
           "bass fills the ring red (" + juce::String(reds) + "), bars light up (" + juce::String(lights) + ")");
     ed.restart.onClick();
     check(r.p.meter.integrated <= -70, "Restart button works");
-    ed.setSize(808, 1168);
+    ed.setSize(808, 1052);
     ms([&] { snapshot(ed, 1); });
     const double t = ms([&] { snapshot(ed, 1); });
     check(t < 20, "repaint at double size: " + n1(t) + " ms");

@@ -27,20 +27,21 @@ Use these instead of writing new hosts, signals, meters or picture code inside a
 ## Shared look: `Common/UI/`
 Every plugin draws itself with this, so one edit changes them all. Don't copy it into a plugin, and don't write colours, font names or shared line widths in a plugin: use `col::`, `theme::` and `Look::`.
 
-- `Theme.h`: everything to tweak: colours (`col::ion` is the accent), text sizes, corner style (`square`, `round`, `cut`), panel and button shading, the glow, line widths, knob ticks, sliders. Fonts are in `Fonts/`.
-- `Look.h`: draws standard JUCE knobs, sliders, buttons and menus. `Look::text (size, bold)` for words, `Look::figures (size)` for numbers and titles. `draw::` has `panel` (holds a group), `key` (raised: something to press, lit when on), `well` (sunken: holds a value), `node` (a numbered square to drag), `box` (the bare shape), `glow`, `segments`, `countdown`, `put`.
+- `Theme.h`: everything to tweak: colours (`col::ion` is the accent), text sizes, corner style (`square`, `round`, `cut`), button shading, the glow, line widths, knob ticks, sliders. Fonts are in `Fonts/`.
+- `Look.h`: draws standard JUCE knobs, sliders, buttons and menus. `Look::text (size, bold)` for words, `Look::figures (size)` for numbers and titles. `draw::` has `key` (raised: something to press, lit when on), `well` (sunken: holds a value), `node` (a numbered square to drag), `box` (the bare shape), `glow`, `segments`, `countdown`, `put`.
 - `Dial.h`: the round loudness display (`draw::levelDial`), its ticks and rings, and bass/mid/high waveform colours (`bandColour`, `fillWave`). Used by Telemetry.
-- `Widgets.h`: ready-made parts. `ui::Window` (design-size window that scales: put children in with `add`, override `layout()` and `draw()`, call `open()` last), `ui::Knob` (kinds: normal, main, quiet; can show part of a range or flip it, and run code around a drag), `ui::Switch`, `ui::Menu`, `ui::Choice` (a choice as buttons), `ui::Control` (picks one of those to suit the parameter), `ui::PresetBar` (`addButton` for extras), and `help (component, "text")`, which screen readers also read, with `helpUnderMouse()` for windows that have a help line (Damper and Clutch have none). `Damper/Source/PluginEditor.cpp` is the example to copy.
+- `Widgets.h`: ready-made parts. `ui::Window` (design-size window that scales: put children in with `add`, override `layout()` and `draw()`, call `open()` last), `ui::Knob` (kinds: normal, main, quiet; can show part of a range or flip it, and run code around a drag), `ui::Switch`, `ui::Menu`, `ui::Choice` (a choice as buttons), `ui::Control` (picks one of those to suit the parameter), `ui::PresetBar` (`addButton` for extras), and `help (component, "text")`, which screen readers also read, with `helpUnderMouse()` for windows that have a help line (none do now). `Damper/Source/PluginEditor.cpp` is the example to copy.
 - After a change here: `Common/scripts/preview_all.sh` rebuilds every plugin and pictures them all in `Common/Previews/`. To get it into the DAW, `Common/scripts/install_all.sh` (only when the user approves).
 - If something should look different in one plugin only, draw it in that plugin. If two plugins want it, move it here.
 - In window tests, check colours with `like (col::ion)` and `onlyAccent (col::ion)`, not fixed values, so they survive a new theme.
 
 ## How the user likes a window
-Settled with them on Damper and Clutch (December 2026): copy those two. The other plugins still have the older, wordier layout; ask before redoing one.
+Settled with them on Damper and Clutch (December 2026): copy those two. Flint and Telemetry still have the older, wordier layout; ask before redoing one. But never write a new hint line or reword an old one: if you are changing a window that has one, take it out.
 
 - It should be clear without explanations. No hint lines, preset descriptions, section titles ("How much", "Adjust"), help line, or small readouts such as delay or tempo. Labels on controls, values and graph scales stay.
 - If a control is unclear without its section title, give it a fuller name ("Time smooth", not two knobs called "Smooth"). Use the name the DAW shows.
-- Knobs go in one evenly spaced row along the bottom, in one panel, not a box per group. Related knobs sit next to each other.
+- No outlines or boxes around graphs, knobs or groups, and no divider lines: everything sits straight on the window, separated by space. The one exception is the pink outline in Clutch, which shows the curve being edited.
+- Knobs go in one evenly spaced row along the bottom, with no box around them. Related knobs sit next to each other.
 - If one knob matters most, make it bigger and put it first (Depth in Damper). Otherwise keep them the same size.
 - Buttons go beside the knobs or graph they belong to, never under some knobs only: that leaves uneven gaps. Buttons for the whole plugin (Bypass, Hear cuts, No latency) go at the top right.
 - A lit button can be the label and the on/off switch in one (Time and Volume in Clutch). The colour change is enough to show it is on: no bar or lamp as well.

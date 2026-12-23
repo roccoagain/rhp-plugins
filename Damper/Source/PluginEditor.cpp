@@ -1,8 +1,7 @@
 #include "PluginEditor.h"
 #include <PresetMenu.h>
 
-static const juce::Rectangle<int> graphBox{16, 54, 1088, 354};
-static const juce::Rectangle<int> row{16, 418, 1088, 164};
+static const juce::Rectangle<int> row{16, 396, 1088, 164};
 static const char *const bandWords[]{"hz", "db", "q", "focus"};
 
 static ui::Knob::Options biggest() {
@@ -12,7 +11,7 @@ static ui::Knob::Options biggest() {
 }
 
 DamperEditor::DamperEditor(DamperProcessor &pr)
-    : Window(pr, 1120, 598), p(pr), graph(pr),
+    : Window(pr, 1120, 572), p(pr), graph(pr),
       depth(*pr.state.getParameter("depth"), "Depth",
             "How hard it cuts. Turn it up until the harshness goes, then back a little.", biggest()),
       detail(pr.state, "detail", "Detail",
@@ -93,11 +92,11 @@ void DamperEditor::showBand() {
 // Layout and painting
 void DamperEditor::layout() {
     presets.setBounds(128, 12, 480, 30);
-    graph.setBounds(graphBox.getX() + 4, 62, graphBox.getWidth() - 8, 284);
-    type.setBounds(98, 368, 116, 28);
-    removeBtn.setBounds(1020, 368, 74, 28);
+    graph.setBounds(4, 50, W - 8, 284);
+    type.setBounds(90, 356, 116, 28);
+    removeBtn.setBounds(1030, 356, 74, 28);
     for (int i = 0; i < 4; ++i)
-        bandSliders[i].setBounds(226 + i * 198, 370, 186, 28);
+        bandSliders[i].setBounds(218 + i * 202, 358, 190, 28);
     // One row, evenly spaced, with Depth the biggest. Buttons stand beside the knobs they go with, two high, level with
     // the dials. The tilts are not here: they are rarely needed, and the DAW still lists them.
     const int kh = 126, kw = 82, bh = 30, ky = row.getCentreY() - kh / 2, by = ky + 63 - bh - 3;
@@ -137,14 +136,12 @@ void DamperEditor::draw(juce::Graphics &g) {
     g.setColour(col::text);
     g.setFont(Look::figures(25));
     g.drawText("Damper", 18, 10, 106, 34, J::left);
-    ::draw::panel(g, graphBox.toFloat());
     if (shownBand >= 0) {
-        text("Band " + juce::String(shownBand + 1), 26, 368, 70, 28, 15, col::ion, true);
+        text("Band " + juce::String(shownBand + 1), 18, 356, 70, 28, 15, col::ion, true);
         int i = 0;
         for (auto *s : {"Frequency", "Sensitivity", "Width", "Focus"})
-            text(s, 230 + 198 * i++, 352, 120, 18, 12, col::dim);
+            text(s, 222 + 202 * i++, 340, 120, 18, 12, col::dim);
     }
-    ::draw::panel(g, row.toFloat());
     g.setColour(col::dim);
     g.setFont(Look::text(13));
     g.drawFittedText(notice, {620, 8, 202, 38}, J::centredLeft, 2, 0.8f);

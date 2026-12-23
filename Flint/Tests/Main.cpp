@@ -209,7 +209,7 @@ static void window() {
     };
     auto count = [](const juce::Image &i, juce::Rectangle<int> a, auto test) { return countPixels(i, a, test); };
     auto accent = like(col::ion);
-    const juce::Rectangle<int> wave(200, 110, 1200, 290), attackUp(212, 410, 1170, 38), sustainDown(212, 556, 1170, 38),
+    const juce::Rectangle<int> wave(200, 94, 1200, 290), attackUp(212, 394, 1170, 38), sustainDown(212, 540, 1170, 38),
         lit(1180, 20, 170, 60);
     pump(0.1);
     const auto idle = snap();

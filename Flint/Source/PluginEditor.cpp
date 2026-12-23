@@ -1,12 +1,10 @@
 #include "PluginEditor.h"
 
-static const juce::Rectangle<float> viewBox{12, 48, 776, 258}, knobBox{12, 318, 776, 190};
+static const juce::Rectangle<float> viewBox{2, 40, 796, 258}, knobBox{12, 304, 776, 160};
 
 using ::draw::glow;
-using ::draw::panel;
 
 void View::paint(juce::Graphics &g) {
-    panel(g, getLocalBounds().toFloat());
     const float x0 = 88, w = (float)getWidth() - x0 - 88, step = w / count, cy = 80, hh = 64;
     auto at = [this](int i) -> const FlintProcessor::Slice & { return history[(size_t)((head + i) % count)]; };
     auto Y = [hh](float v) { return hh * std::pow(juce::jlimit(0.f, 1.f, v / 1.41f), 0.7f); };
@@ -90,7 +88,7 @@ static ui::Knob::Options mainKnob() {
 }
 
 FlintEditor::FlintEditor(FlintProcessor &pr)
-    : Window(pr, 800, 544), p(pr),
+    : Window(pr, 800, 476), p(pr),
       attack(*pr.state.getParameter("attack"), "Attack", "Boosts or softens the initial hit.", mainKnob()),
       sustain(*pr.state.getParameter("sustain"), "Sustain", "Raises or tightens everything after the hit.", mainKnob()),
       mix(*pr.state.getParameter("mix"), "Dry/Wet", "How much of the shaping reaches the output.", mainKnob()),
@@ -146,17 +144,9 @@ void FlintEditor::timerCallback() {
         connected = c;
         body.repaint(knobBox.toNearestInt());
     }
-    auto h = helpUnderMouse();
-    if (h.isEmpty())
-        h = "Turn Attack to shape the hit and Sustain to shape what follows. Point at anything to see what it does.";
-    if (h != helpText) {
-        helpText = h;
-        body.repaint(0, H - 34, W, 34);
-    }
 }
 
 void FlintEditor::draw(juce::Graphics &g) {
-    panel(g, knobBox);
     auto put = [&g](const juce::String &s, juce::Rectangle<int> r, juce::Font f, juce::Colour k,
                     juce::Justification j) {
         g.setColour(k);
@@ -167,23 +157,22 @@ void FlintEditor::draw(juce::Graphics &g) {
     const auto heading = Look::text(theme::smallLabelText, true);
     put("Flint", {18, 8, 80, 32}, Look::figures(27), col::text, left);
     put("Transient shaper", {100, 10, 200, 30}, Look::text(14), col::dim, left);
-    put("Emphasis", {376, 334, 176, 18}, heading, col::text, left);
-    put("Sidechain", {572, 334, 100, 18}, heading, col::text, left);
+    put("Emphasis", {376, 304, 176, 18}, heading, col::text, left);
+    put("Sidechain", {572, 304, 100, 18}, heading, col::text, left);
     const char *const heard[]{"Reacts to everything", "Reacts below 150 Hz", "Reacts 200 Hz to 2.5 kHz",
                               "Reacts above 4 kHz"};
-    put(heard[juce::jlimit(0, 3, emphasis.value())], {376, 456, 180, 18}, Look::text(13), col::dim, left);
-    put(connected ? "Input connected" : "No input routed", {572, 456, 112, 18}, Look::text(13), col::dim, left);
+    put(heard[juce::jlimit(0, 3, emphasis.value())], {376, 426, 180, 18}, Look::text(13), col::dim, left);
+    put(connected ? "Input connected" : "No input routed", {572, 426, 112, 18}, Look::text(13), col::dim, left);
     put("Clipping", {590, 10, 84, 30}, Look::text(14), clipHold > 0 ? col::text : col::rule,
         juce::Justification::centredRight);
-    put(helpText, {14, 514, W - 40, 24}, Look::text(14), col::dim, left);
 }
 void FlintEditor::layout() {
     view.setBounds(viewBox.toNearestInt());
     clip.setBounds(688, 10, 100, 30);
     for (int i = 0; auto *k : {&attack, &sustain, &mix})
-        k->setBounds(24 + 112 * i++, 334, 112, 156);
-    emphasis.setBounds(376, 358, 172, 88);
-    external.setBounds(572, 358, 100, 40);
-    listen.setBounds(572, 406, 100, 40);
-    gain.setBounds(674, 334, 112, 156);
+        k->setBounds(14 + 114 * i++, 304, 112, 156);
+    emphasis.setBounds(376, 328, 172, 88);
+    external.setBounds(572, 328, 100, 40);
+    listen.setBounds(572, 376, 100, 40);
+    gain.setBounds(681, 304, 112, 156);
 }

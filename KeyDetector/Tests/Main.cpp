@@ -278,7 +278,7 @@ static void window() {
     const int ringLit = lit(), numberLit = white();
     check(ringLit > 1000 && numberLit > 300,
           "notes light the ring (" + juce::String(ringLit) + "), the tempo shows (" + juce::String(numberLit) + ")");
-    ed.setSize(808, 1168);
+    ed.setSize(808, 1052);
     ms([&] { snapshot(ed, 1); });
     const double t = ms([&] { snapshot(ed, 1); });
     check(t < 20, "repaint at double size: " + n1(t) + " ms");

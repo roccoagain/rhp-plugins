@@ -663,8 +663,10 @@ void CurveView::paint(juce::Graphics &g) {
         drawLabels(g);
     g.setColour(col::well);
     g.fillRect(r.expanded(pad));
-    g.setColour(focused ? col::ion : col::rule);
-    g.drawRect(r.expanded(pad), 1.f);
+    if (focused) { // the curve that Copy, Paste and the rest work on
+        g.setColour(col::ion);
+        g.drawRect(r.expanded(pad), 1.f);
+    }
     if (hasSelection()) {
         const auto s = r.expanded(0, pad - 1).withLeft(toX(from)).withRight(toX(to));
         g.setColour(col::text.withAlpha(0.14f));

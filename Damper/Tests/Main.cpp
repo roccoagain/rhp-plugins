@@ -472,7 +472,7 @@ static void window() {
     savePng(snapshot(ed), juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/notice.png"));
     r.p.set("external", 0);
     check(quiet == 0 && warned > 50 && notices() == 0, "an unconnected sidechain is mentioned at the top, only then");
-    ed.setSize(1680, 897);
+    ed.setSize(1680, 858);
     check(snapshot(ed, 1).getWidth() == 1680, "it resizes");
 }
 

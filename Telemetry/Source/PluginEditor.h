@@ -13,7 +13,6 @@ private:
     void timerCallback() override { tick(); }
     void layout() override;
     void draw(juce::Graphics &) override;
-    juce::String helpText() const;
 
     TelemetryProcessor &p;
     int seen = 0;

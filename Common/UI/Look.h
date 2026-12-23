@@ -30,7 +30,6 @@ struct Look : juce::LookAndFeel_V4 {
 // Shapes for custom drawing.
 namespace draw {
 juce::Path box(juce::Rectangle<float>, float corner = theme::cornerSize); // every box, with the theme's corners
-void panel(juce::Graphics &, juce::Rectangle<float>);                     // holds a group of controls or a graph
 // Something to press: raised, and lit when on. A solid colour makes it the main button.
 struct Key {
     bool on = false, over = false, down = false, focus = false, enabled = true;

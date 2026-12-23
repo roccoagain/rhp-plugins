@@ -29,39 +29,6 @@ juce::Path draw::box(juce::Rectangle<float> r, float corner) {
         t.addRectangle(r);
     return t;
 }
-// Panels are big and redrawn all the time, and gradients are slow to fill. So only the ends, where the corners are,
-// are drawn as a shape; between them the shading is plain strips, too close in colour to tell apart.
-void draw::panel(juce::Graphics &g, juce::Rectangle<float> r) {
-    const auto whole = r;
-    r = r.reduced(theme::lineWidth / 2);
-    const auto t = box(r, theme::panelCorner);
-    const float end = std::min(theme::panelCorner + 2, whole.getHeight() / 2);
-    for (auto part : {whole.withHeight(end + 1), whole.withTop(whole.getBottom() - end - 1)}) {
-        const juce::Graphics::ScopedSaveState keep(g);
-        if (!g.reduceClipRegion(part.getSmallestIntegerContainer()))
-            continue;
-        shade(g, r, col::faceTop, col::faceEnd);
-        g.fillPath(t);
-        shade(g, r, col::edgeTop, col::edgeEnd);
-        g.strokePath(t, juce::PathStrokeType(theme::lineWidth));
-    }
-    const auto middle = whole.reduced(0, end);
-    const auto clip = g.getClipBounds().toFloat();
-    constexpr int strips = 24;
-    for (int i = 0; i < strips; ++i) {
-        const float h = middle.getHeight() / strips;
-        // Each overlaps the next a little, so no seam shows when the window is scaled.
-        const auto strip = middle.withY(middle.getY() + h * (float)i).withHeight(h + (i + 1 < strips ? 1.f : 0.f));
-        if (!strip.intersects(clip))
-            continue;
-        const float u = (strip.getY() + h / 2 - r.getY()) / r.getHeight();
-        g.setColour(col::faceTop.interpolatedWith(col::faceEnd, u));
-        g.fillRect(strip);
-        g.setColour(col::edgeTop.interpolatedWith(col::edgeEnd, u));
-        g.fillRect(strip.withWidth(theme::lineWidth));
-        g.fillRect(strip.withLeft(strip.getRight() - theme::lineWidth));
-    }
-}
 void draw::key(juce::Graphics &g, juce::Rectangle<float> r, const Key &k) {
     r = r.reduced(0.5f);
     const auto t = box(r);

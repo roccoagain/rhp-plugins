@@ -36,6 +36,5 @@ private:
     View view;
     int clipHold = 0;
     bool connected = false;
-    juce::String helpText;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FlintEditor)
 };

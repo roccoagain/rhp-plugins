@@ -1,10 +1,10 @@
 #include "PluginEditor.h"
 
-static const juce::Rectangle<int> drawBox{16, 54, 968, 446}, row{16, 510, 968, 144};
+static const juce::Rectangle<int> drawBox{16, 56, 968, 428}, row{16, 496, 968, 126};
 static const double grids[]{0, 1, 0.5, 0.25, 0.125, 1.0 / 3, 1.0 / 6};
 
 ClutchEditor::ClutchEditor(ClutchProcessor &pr)
-    : Window(pr, 1000, 670), p(pr), timeView(pr, tools, false), volumeView(pr, tools, true),
+    : Window(pr, 1000, 636), p(pr), timeView(pr, tools, false), volumeView(pr, tools, true),
       timeOn(pr.state, "time", "Time", "Switches the time curve on or off."),
       volumeOn(pr.state, "volume", "Volume", "Switches the volume curve on or off."),
       bypass(pr.state, "bypass", "Bypass", "Plays the original sound."),
@@ -156,15 +156,15 @@ void ClutchEditor::layout() {
     presetBar.setBounds(128, 12, 480, 30);
     bypass.setBounds(W - 90, 12, 74, 30);
 
-    int x = drawBox.getX() + 10;
-    const int y = 64;
+    int x = drawBox.getX();
+    const int y = drawBox.getY();
     const int widths[]{66, 100, 62};
     for (int i = 0; i < 3; ++i) {
         modes[i].setBounds(x, y, widths[i], 28);
         x += widths[i] + 4;
     }
     grid.setBounds(x + 4, y, 140, 28);
-    x = drawBox.getRight() - 10;
+    x = drawBox.getRight();
     for (int i = 6; --i >= 0;) {
         const int w = i == 2 || i == 4 ? 56 : 46;
         x -= w;
@@ -172,15 +172,14 @@ void ClutchEditor::layout() {
         x -= 4;
     }
     // Each curve has its switch and menus on its left, level with the top of its frame.
-    const int left = drawBox.getX() + 10, wide = 108, curveX = left + wide + 2,
-              curveW = drawBox.getRight() - 10 - curveX;
-    timeView.setBounds(curveX, 98, curveW, 238);
-    timeOn.setBounds(left, 120, wide, 30);
-    timeLength.setBounds(left, 156, wide, 28);
-    depth.setBounds(left, 190, wide, 28);
-    volumeView.setBounds(curveX, 344, curveW, 148);
-    volumeOn.setBounds(left, 344, wide, 30);
-    volumeLength.setBounds(left, 380, wide, 28);
+    const int left = drawBox.getX(), wide = 108, curveX = left + wide + 2, curveW = drawBox.getRight() - curveX;
+    timeView.setBounds(curveX, 90, curveW, 238);
+    timeOn.setBounds(left, 112, wide, 30);
+    timeLength.setBounds(left, 148, wide, 28);
+    depth.setBounds(left, 182, wide, 28);
+    volumeView.setBounds(curveX, 336, curveW, 148);
+    volumeOn.setBounds(left, 336, wide, 30);
+    volumeLength.setBounds(left, 372, wide, 28);
 
     ui::Knob *const knobs[]{&lows, &timeSmooth, &volumeSmooth, &amount, &mix, &nudge};
     const int n = (int)std::size(knobs), kw = 96, kh = 126;
@@ -193,8 +192,6 @@ void ClutchEditor::draw(juce::Graphics &g) {
     g.setColour(col::text);
     g.setFont(Look::figures(25));
     g.drawText("Clutch", 18, 10, 106, 34, juce::Justification::left);
-    for (auto &r : {drawBox, row})
-        ::draw::panel(g, r.toFloat());
     // Only when something needs saying, such as a preset that would not open.
     g.setColour(col::dim);
     g.setFont(Look::text(13));

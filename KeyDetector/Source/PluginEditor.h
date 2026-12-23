@@ -13,7 +13,6 @@ private:
     void timerCallback() override { body.repaint(); }
     void layout() override {}
     void draw(juce::Graphics &) override;
-    juce::String helpText() const;
 
     KeyDetectorProcessor &p;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KeyDetectorEditor)
