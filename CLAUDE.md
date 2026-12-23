@@ -29,7 +29,7 @@ Run these from the plugin's folder:
 
 **Installing:** after changing a plugin's name, company or buses, raise `VERSION` in its `CMakeLists.txt` first, or macOS keeps showing the old details. Check with `auval -a`.
 
-**Files:** pictures go in `Previews/`, renders in `Renders/`, scratch in `build/tmp/`, all inside the plugin's folder and ignored by git. `Backup/` holds copies from before git: don't add to it.
+**Files:** pictures go in `Previews/`, renders in `Renders/`, scratch in `build/tmp/`, all inside the plugin's folder and ignored by git. `Screenshots/` is for the README and is committed: when a window changes, copy its new picture there. `Backup/` holds copies from before git: don't add to it.
 
 ## How the user likes a window
 Settled with them in December 2026. All four plugins follow it. Copy `Damper/Source/PluginEditor.cpp` for a window with knobs and presets, Telemetry's for a display.
