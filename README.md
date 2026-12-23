@@ -25,3 +25,34 @@ A transient shaper: Attack sharpens or softens each hit, and Sustain raises or t
 Shows a track's loudness, true peak, key and BPM without touching the sound. Key and tempo follow the music in real time.
 
 <img src="Screenshots/telemetry-loudness.png" width="395" alt="Telemetry's Loudness tab: a round waveform display with the LUFS reading in the middle"> <img src="Screenshots/telemetry-key.png" width="395" alt="Telemetry's Key and BPM tab: a ring of the twelve notes with the key in the middle and the tempo below">
+
+## Building and installing
+
+You need a Mac with Apple Silicon on macOS 26 or later (Flint alone runs on macOS 12 or later), [Xcode](https://developer.apple.com/xcode/), and CMake and Ninja from [Homebrew](https://brew.sh):
+
+```bash
+brew install cmake ninja
+```
+
+Get the code, including JUCE:
+
+```bash
+git clone --recurse-submodules https://github.com/roccoagain/rhp-plugins.git
+cd rhp-plugins
+```
+
+Build and install every plugin:
+
+```bash
+Common/scripts/install_all.sh
+```
+
+Or only one:
+
+```bash
+Damper/install.sh
+```
+
+They install for your user only, as Audio Units in `~/Library/Audio/Plug-Ins/Components` (Flint also as a VST3). Restart your DAW and look under Right Half-Plane. If one doesn't show up, rescan plugins in your DAW's settings.
+
+To uninstall a plugin, delete its file from that folder.
