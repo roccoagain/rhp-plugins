@@ -3,6 +3,8 @@
 
 // Named by the problem they fix or the technique. Values are in each parameter's own units; anything not listed goes
 // back to its default.
+// "live" (No latency) is on where it was measured to cut the same as normal mode on real songs, usually within 0.5 dB:
+// slow, shallow presets. Fast or deep ones lose accuracy with it.
 inline const std::vector<rhp::Preset> &factoryPresets() {
     using B = damper::BandType;
     static const std::vector<rhp::Preset> all{
@@ -38,7 +40,8 @@ inline const std::vector<rhp::Preset> &factoryPresets() {
         {"Fix",
          "Boom",
          "Evens out ringing low notes, 50 to 250 Hz.",
-         {{"depth", 60},
+         {{"live", 1},
+          {"depth", 60},
           {"detail", 50},
           {"attack", 20},
           {"release", 200},
@@ -57,7 +60,7 @@ inline const std::vector<rhp::Preset> &factoryPresets() {
         {"Polish",
          "Whole mix",
          "Barely there. Never cuts more than 3 dB.",
-         {{"depth", 35}, {"detail", 50}, {"maxcut", 3}, {"attack", 15}, {"release", 120}, {"b1hz", 120}}},
+         {{"live", 1}, {"depth", 35}, {"detail", 50}, {"maxcut", 3}, {"attack", 15}, {"release", 120}, {"b1hz", 120}}},
         {"Polish",
          "Smooth voice",
          "Evens out the whole voice, its body most of all.",
