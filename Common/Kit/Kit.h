@@ -1,6 +1,6 @@
 #pragma once
 // Shared helpers for testing, measuring and picturing any plugin in this folder, with no DAW.
-// Everything is in namespace kit. See ../../CLAUDE.md for what is here and how to use it.
+// Everything is in namespace kit. In order: reporting, signals, measurements, the host, windows, files.
 #include <complex>
 #include <functional>
 #include <iostream>

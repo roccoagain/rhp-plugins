@@ -1,5 +1,5 @@
 // Plays a sound file through the plugin, writes the result, and reports what changed, with a picture.
-// Built for each plugin as <Plugin>Render by plugin_kit() in ../PluginKit.cmake. Run it through the plugin's render.sh.
+// Built for each plugin as <Plugin>Render by rhp_plugin() in ../PluginKit.cmake. Run it through the plugin's render.sh.
 // An optional Tests/KitHooks.h in the plugin lets it list and load built-in presets (see ../../CLAUDE.md).
 #include "Kit.h"
 #if __has_include("KitHooks.h")
