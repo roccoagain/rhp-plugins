@@ -1,10 +1,5 @@
-#include "PluginEditor.h"
-#include "PluginProcessor.h"
-
-#include "Kit.h"
-using namespace kit;
+#include "Listening.h"
 using Rig = Host<TelemetryProcessor>;
-static juce::String n1(double v) { return juce::String(v, 2); }
 static bool near(double a, double b, double slack) { return std::abs(a - b) <= slack; }
 
 static void loudnessChecks() {
@@ -95,7 +90,7 @@ static void plugin() {
     check(near(b.p.meter.momentary, -20, 0.2), "broken samples do not break it: " + n1(b.p.meter.momentary));
 }
 
-static void play(TelemetryEditor &ed, Rig &r, Buf &b) {
+static void play(TelemetryEditor &ed, Host<TelemetryProcessor> &r, Buf &b) {
     const int frame = (int)(r.rate / 30);
     for (int i = 0; i + frame <= b.getNumSamples(); i += frame) {
         r.run(b, i, frame, 512);
@@ -107,36 +102,65 @@ static void window() {
     Rig r;
     std::unique_ptr<juce::AudioProcessorEditor> own(r.p.createEditor());
     auto &ed = dynamic_cast<TelemetryEditor &>(*own);
-    const juce::Rectangle<int> dial(40, 70, 324, 300), bars(50, 478, 324, 34);
+    const juce::Rectangle<int> dial(40, 58, 324, 300), bars(38, 480, 348, 26);
     auto red = [&] { return countPixels(snapshot(ed, 1), dial, like(col::bass)); };
     auto lit = [&] { return countPixels(snapshot(ed, 1), bars, like(col::ion)); };
     check(red() == 0 && lit() == 0, "empty before any sound");
     auto bass = tone(60, 14, 0.7f);
     play(ed, r, bass);
     const int reds = red(), lights = lit();
-    check(reds > 1000 && lights > 1000,
+    check(reds > 1000 && lights > 400,
           "bass fills the ring red (" + juce::String(reds) + "), bars light up (" + juce::String(lights) + ")");
+    const juce::Rectangle<int> ring(70, 76, 264, 264), number(112, 380, 180, 50);
+    auto noteBars = [&](TelemetryEditor &e) { return countPixels(snapshot(e, 1), ring, like(col::ion)); };
+    auto tempo = [&](TelemetryEditor &e) { return countPixels(snapshot(e, 1), number, like(col::text)); };
     ed.restart.onClick();
     check(r.p.meter.integrated <= -70, "Restart button works");
-    ed.setSize(808, 1052);
-    ms([&] { snapshot(ed, 1); });
-    const double t = ms([&] { snapshot(ed, 1); });
+    {
+        Listener l;
+        std::unique_ptr<juce::AudioProcessorEditor> other(l.p.createEditor());
+        auto &e = dynamic_cast<TelemetryEditor &>(*other);
+        e.tabs[1].onClick();
+        check(!e.restart.isVisible() && e.tabs[1].getToggleState() && !e.tabs[0].getToggleState(),
+              "the second tab opens, without Restart");
+        check(noteBars(e) == 0 && tempo(e) == 0, "no key or tempo before any sound");
+        l.process(chords(9, true, 16));
+        const int lights2 = noteBars(e), digits = tempo(e);
+        check(lights2 > 1000 && digits > 300,
+              "notes light the ring (" + juce::String(lights2) + "), the tempo shows (" + juce::String(digits) + ")");
+    }
+    ed.show(1);
+    own.reset();
+    own.reset(r.p.createEditor());
+    auto &again = dynamic_cast<TelemetryEditor &>(*own);
+    check(again.tabs[1].getToggleState(), "the tab stays when the window is closed and opened");
+    again.show(0);
+    again.setSize(808, 1040);
+    ms([&] { snapshot(again, 1); });
+    const double t = ms([&] { snapshot(again, 1); });
     check(t < 20, "repaint at double size: " + n1(t) + " ms");
 }
 
 static void cpu() {
     kit::section("CPU");
     for (double rate : {48000.0, 96000.0}) {
-        Rig r(rate);
+        Listener r(rate);
         auto x = music(rate, 10, 0.5f);
         const double c = cpuPercent(10, [&] { r.run(x, 128); });
-        check(c < 5, juce::String(rate / 1000, 0) + "k: " + n1(c) + " % of one core");
+        check(c < 5, juce::String(rate / 1000, 0) + "k, listening included: " + n1(c) + " % of one core");
     }
 }
 
 int main(int argc, char **argv) {
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::String what = argc > 1 ? argv[1] : "all";
+    const auto file = [&] { return juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]); };
+    if (what == "measure")
+        return measure(argc - 2, argv + 2);
+    if (what == "score" && argc > 2)
+        return score(file(), Share::parse(argc > 3 ? argv[3] : "0/1"));
+    if (what == "follow" && argc > 2)
+        return follow(file(), Share::parse(argc > 3 ? argv[3] : "0/1"), argc > 4 ? std::max(1, atoi(argv[4])) : 30);
     if (what == "snapshot") { // snapshot <folder> [sound file]: the window with music playing
         const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(KIT_PLUGIN_DIR) + "/Previews");
         double rate = 48000;
@@ -146,15 +170,27 @@ int main(int argc, char **argv) {
             std::cerr << "Cannot read that as a stereo file\n";
             return 1;
         }
-        Rig r(rate);
+        Listener r(rate);
         std::unique_ptr<juce::AudioProcessorEditor> ed(r.p.createEditor());
         play(dynamic_cast<TelemetryEditor &>(*ed), r, song);
-        std::cout << savePng(snapshot(*ed), dir.getChildFile("Telemetry.png")).getFullPathName() << "\n";
+        for (int tab : {0, 1}) {
+            if (tab == 1 && argc <= 3) { // the made-up music is nearly all one note, so the ring needs real chords
+                r.process(silence(5));
+                r.process(chords(6, true, 20));
+            }
+            dynamic_cast<TelemetryEditor &>(*ed).show(tab);
+            const auto name = tab ? "Telemetry key.png" : "Telemetry.png";
+            std::cout << savePng(snapshot(*ed), dir.getChildFile(name)).getFullPathName() << "\n";
+        }
         return 0;
     }
     for (auto [n, f] : {std::pair{"loudness", loudnessChecks},
                         {"peak", peakChecks},
                         {"plugin", plugin},
+                        {"tempo", tempoChecks},
+                        {"key", keyChecks},
+                        {"follow", followChecks},
+                        {"listening", listeningChecks},
                         {"window", window},
                         {"cpu", cpu}})
         if (what == "all" || what == n)
