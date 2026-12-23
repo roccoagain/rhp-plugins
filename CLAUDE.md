@@ -1,6 +1,6 @@
 # Plugins
 
-Audio plugins built with JUCE (`JUCE/`, shared by all of them), each in its own folder: `Clutch/`, `Damper/`, `Descant/`, `Flint/`, `KeyDetector/`, `PitchEditor/`, `Telemetry/`.
+Audio plugins built with JUCE (`JUCE/`, shared by all of them), each in its own folder: `Clutch/`, `Damper/`, `Flint/`, `KeyDetector/`, `Telemetry/`.
 This folder is one git repo. JUCE is a submodule pinned to a release: after cloning, run `git submodule update --init`, and don't edit it.
 Each plugin may have its own CLAUDE.md with more rules. AU on Apple Silicon is enough unless a plugin says otherwise.
 
@@ -57,7 +57,7 @@ Settled with them on Damper and Clutch (December 2026): copy those two. The othe
 - `Basic`: no settings, nothing saved (Telemetry, Key Detector).
 - `Processor`: parameters, saved with a version number. `saveMore` / `loadMore` for anything else (Flint).
 - `WithUndo<Document>`: undo over the parameters and one more thing, such as a drawn curve (Clutch).
-- `PresetProcessor`: presets that are parameter values (Damper, Descant). `connect (presetBar, p, say)` in `PresetMenu.h` does the strip in the window.
+- `PresetProcessor`: presets that are parameter values (Damper). `connect (presetBar, p, say)` in `PresetMenu.h` does the strip in the window.
 
 Controls make undo steps by themselves. Write `const auto both = p.step();` around code that sets several parameters, and call `checkpoint()` before changing the document. `Params.h` builds the parameter list.
 
@@ -65,7 +65,7 @@ Controls make undo steps by themselves. Write `const auto both = p.step();` arou
 Header-only, `namespace dsp`, for use inside plugins: `Loudness` (BS.1770 momentary, short-term, integrated), `TruePeak` (8x), `BandPeaks` (bass, mids, highs, to colour waveforms). It is on the include path: `#include <Metering.h>`. A plugin's own DSP goes in a namespace named after the plugin, not in `dsp`.
 
 ## Shared notes and keys: `Common/Dsp/Notes.h`
-`namespace dsp`, free of JUCE: `hzOf`, `noteOf`, key names, `scales`, `inScale`, and `findKey` (from how long each note was sung). Used by Descant, Pitch Editor and Key Detector.
+`namespace dsp`, free of JUCE: `hzOf`, `noteOf`, key names, `scales`, `inScale`, and `findKey` (from how long each note was sung). Used by Key Detector (key names only).
 
 ## How to work here
 - You can't listen. To judge sound, render the user's own files (or demo signals), then read the numbers and look at the PNG. When tuning toward a reference, use `compare`. Ask the user for mixes and references rather than guessing from made-up music.
@@ -77,6 +77,6 @@ Header-only, `namespace dsp`, for use inside plugins: `Loudness` (BS.1770 moment
 - Keep output inside the plugin folder: `Previews/` for UI pictures, `Renders/` for render output, `build/tmp/` for scratch. Git ignores all of these.
 
 ## Starting a new plugin
-1. Copy `CMakeLists.txt` from the closest existing plugin and change the names, the sources and `CODE` (taken: Bktk, Blst, Dplr, Dscn, Tlmy, Kydt, Ptch). Every plugin is by Right Half-Plane, the user's company, which `rhp_plugin` fills in. Damper (once Balm), Clutch (once Dead Time) and Flint keep their older manufacturer codes (`MAKER`), because saved projects find them by those. Derive the processor from `Common/Plugin/`, and build the window from `ui::Window` and the other parts in `Common/UI/Widgets.h`.
+1. Copy `CMakeLists.txt` from the closest existing plugin and change the names, the sources and `CODE` (taken: Bktk, Blst, Dplr, Dscn, Tlmy, Kydt, Ptch; Dscn and Ptch belonged to Descant and Pitch Editor, removed December 2026). Every plugin is by Right Half-Plane, the user's company, which `rhp_plugin` fills in. Damper (once Balm), Clutch (once Dead Time) and Flint keep their older manufacturer codes (`MAKER`), because saved projects find them by those. Derive the processor from `Common/Plugin/`, and build the window from `ui::Window` and the other parts in `Common/UI/Widgets.h`.
 2. Copy the four wrapper scripts (`install.sh`, `run_tests.sh`, `snapshot.sh`, `render.sh`) and change the folder's target name in each.
 3. In `Tests/Main.cpp`, start with `#include "PluginProcessor.h"`, `#include "Kit.h"`, `using namespace kit;`, a `Host<YourProcessor>`, and a `snapshot` command that saves the window with audio playing. Add `Tests/KitHooks.h` once there are presets, and a `saved` section with `Saved.h` once anything is saved.
