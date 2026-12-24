@@ -1,5 +1,6 @@
 #pragma once
 #include "Bands.h"
+#include "Match.h"
 #include <Accelerate/Accelerate.h>
 #include <atomic>
 #include <juce_dsp/juce_dsp.h>
@@ -25,12 +26,14 @@ public:
         std::array<std::atomic<float>, gridSize> level{}, cut{};
     }; // dB, for the window
     View view;
+    Match match; // listens to the original and the processed sound, before Mix and Wet trim
 
     static int frameFor(double rate) { return rate > 140000 ? 8192 : rate > 70000 ? 4096 : 2048; }
     static int latencyFor(double rate, bool live) { return live ? 0 : frameFor(rate); }
 
     void prepare(double sampleRate) {
         rate = sampleRate;
+        match.prepare(rate);
         N = frameFor(rate);
         half = N / 2;
         taps = half;
@@ -253,6 +256,11 @@ private:
                     o = 0;
                 }
         }
+        if (match.wantsSound())
+            for (int i = 0; i < n; ++i) {
+                const float d[2]{dry[0][(size_t)i], chans > 1 ? dry[1][(size_t)i] : 0.f}, w[2]{wet[0][i], wet[1][i]};
+                match.tick(d, w, chans);
+            }
         const auto quiet = (juce::int64)(s.live ? 0 : N);
         const float fadeStep = (float)(1 / (0.005 * rate));
         for (int i = 0; i < n; ++i, ++sinceReset) {

@@ -15,7 +15,8 @@ private:
     void timerCallback() override { tick(); }
     void layout() override;
     void draw(juce::Graphics &) override;
-    void showBand(); // points the band strip at the selected band
+    void followMatch(); // shows the countdown, then sets Wet trim
+    void showBand();    // points the band strip at the selected band
 
     DamperProcessor &p;
     GraphView graph;
@@ -24,7 +25,10 @@ private:
     ui::Choice mode;
     ui::Switch ms, external, delta, live, bypass;
     juce::ComboBox type;
-    juce::TextButton removeBtn{"Remove"};
+    juce::TextButton removeBtn{"Remove"}, matchBtn{"Match volume"};
+    juce::String matchFor;       // the preset it was started on
+    juce::uint32 matchMoved = 0; // when it last heard something
+    float matchSeen = 0;
     std::unique_ptr<ui::State::ComboBoxAttachment> typeLink;
     juce::Slider bandSliders[4];
     std::unique_ptr<ui::State::SliderAttachment> bandLinks[4];

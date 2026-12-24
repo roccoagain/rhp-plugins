@@ -7,3 +7,4 @@ Finds resonances that stick out and turns down only those, only while they happe
 - Two ways to apply the same cuts: normal (overlap-add, linear phase, latency = one frame, 2048 at 48 kHz) and No latency (minimum-phase FIR).
 - Band "sensitivity" scales Depth at that frequency. It never EQs the sound.
 - Presets are in `Source/Presets.h`, named by the problem they fix or the technique. Anything a preset doesn't list goes back to its default.
+- `Source/Match.h` is Match volume: one press listens for four seconds of sound, before Mix and Wet trim, then sets Wet trim once. It never keeps moving the level, and it saves nothing new.

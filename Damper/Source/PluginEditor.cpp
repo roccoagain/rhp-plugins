@@ -35,8 +35,8 @@ DamperEditor::DamperEditor(DamperProcessor &pr)
             "Plays only what is being removed. If you hear the good part of the sound, turn Depth down."),
       live(pr.state, "live", "No latency", "For recording and playing live. Off sounds cleaner; on has no delay."),
       bypass(pr.state, "bypass", "Bypass", "Plays the original sound.") {
-    add({&graph, &depth, &detail, &maxCut, &attack, &release, &link, &mix, &trim, &type, &removeBtn, &presets, &mode,
-         &ms, &external, &delta, &live, &bypass});
+    add({&graph, &depth, &detail, &maxCut, &attack, &release, &link, &mix, &trim, &matchBtn, &type, &removeBtn,
+         &presets, &mode, &ms, &external, &delta, &live, &bypass});
     rhp::connect(presets, p, [this](const juce::String &s) { say(s); });
     help(
         graph,
@@ -47,6 +47,20 @@ DamperEditor::DamperEditor(DamperProcessor &pr)
          "Low cut and High cut leave everything past them alone. Only here works on one region and ignores the rest.");
     help(removeBtn, "Removes this band. Double-clicking its square does the same.");
     removeBtn.onClick = [this] { graph.remove(graph.selected()); };
+    help(matchBtn,
+         "Listens while you play, then sets Wet trim so the result is as loud as the original. Press again to "
+         "stop.");
+    matchBtn.onClick = [this] {
+        if (p.match().active()) {
+            p.match().cancel();
+        } else {
+            p.match().start();
+            matchFor = p.presetName();
+            matchMoved = juce::Time::getMillisecondCounter();
+            matchSeen = 0;
+        }
+        followMatch();
+    };
     const char *names[]{"Frequency", "Sensitivity", "Width", "Focus"};
     const char *texts[]{"Where this band sits.", "Up: cut more here. Down: cut less here.",
                         "How narrow the band is. Higher Q is narrower.",
@@ -67,7 +81,33 @@ DamperEditor::DamperEditor(DamperProcessor &pr)
     tick();
     startTimerHz(30);
 }
-DamperEditor::~DamperEditor() { stopTimer(); }
+DamperEditor::~DamperEditor() {
+    stopTimer();
+    p.match().cancel();
+}
+
+void DamperEditor::followMatch() {
+    auto &m = p.match();
+    // What it heard so far belongs to the other preset.
+    if (m.active() && p.presetName() != matchFor)
+        m.cancel();
+    if (m.done()) {
+        const float db = juce::Decibels::gainToDecibels(m.gain(p.value("mix") * 0.01f));
+        m.cancel();
+        const auto &range = p.state.getParameterRange("trim");
+        p.set("trim", juce::jlimit(range.start, range.end, db));
+        if (db > range.end)
+            say("Wet trim is at its limit");
+    }
+    if (const float heard = m.progress(); heard != matchSeen) {
+        matchSeen = heard;
+        matchMoved = juce::Time::getMillisecondCounter();
+    }
+    const bool on = m.active();
+    matchBtn.setToggleState(on, juce::dontSendNotification);
+    matchBtn.setButtonText(on ? juce::String((int)std::ceil(m.seconds * (1 - m.progress()) - 0.001f)) + " s"
+                              : "Match volume");
+}
 
 void DamperEditor::showBand() {
     const int b = graph.selected();
@@ -101,9 +141,9 @@ void DamperEditor::layout() {
     // the dials. The tilts are not here: they are rarely needed, and the DAW still lists them.
     const int kh = 126, kw = 82, bh = 30, ky = row.getCentreY() - kh / 2, by = ky + 63 - bh - 3;
     juce::Component sides; // stands for Mid/Side over Sidechain
-    const std::pair<juce::Component *, int> items[]{{&depth, 124}, {&mode, 72},    {&detail, kw}, {&maxCut, kw},
-                                                    {&attack, kw}, {&release, kw}, {&link, kw},   {&sides, 92},
-                                                    {&mix, kw},    {&trim, kw}};
+    const std::pair<juce::Component *, int> items[]{{&depth, 124}, {&mode, 72},    {&detail, kw},   {&maxCut, kw},
+                                                    {&attack, kw}, {&release, kw}, {&link, kw},     {&sides, 92},
+                                                    {&mix, kw},    {&trim, kw},    {&matchBtn, 108}};
     int used = 0;
     for (auto &[c, w] : items)
         used += w;
@@ -112,6 +152,8 @@ void DamperEditor::layout() {
     for (auto &[c, w] : items) {
         if (c == &depth)
             c->setBounds(juce::roundToInt(x), row.getY() + 8, w, row.getHeight() - 16);
+        else if (c == &matchBtn)
+            c->setBounds(juce::roundToInt(x), by + (bh + 6) / 2, w, bh);
         else if (w == kw)
             c->setBounds(juce::roundToInt(x), ky, w, kh);
         else
@@ -161,6 +203,7 @@ void DamperEditor::tick() {
             graph.select(next);
     }
     graph.refresh();
+    followMatch();
     if (shownBand >= 0) {
         bandSliders[1].setEnabled(damper::hasGain(bands[(size_t)shownBand].type));
         bandSliders[2].setEnabled(damper::hasWidth(bands[(size_t)shownBand].type));
@@ -170,6 +213,8 @@ void DamperEditor::tick() {
     presets.show(p.presetName(), p.edited(), p.canUndo(), p.canRedo());
 
     notice = message();
+    if (notice.isEmpty() && p.match().active() && juce::Time::getMillisecondCounter() - matchMoved > 1500)
+        notice = "Waiting for sound";
     if (notice.isEmpty() && p.value("external") > 0.5f) {
         if (!p.sidechainConnected)
             notice = "No sidechain connected";

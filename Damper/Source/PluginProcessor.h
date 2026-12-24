@@ -15,6 +15,7 @@ public:
     double getTailLengthSeconds() const override { return 0.1; }
 
     const damper::Engine::View &view() const { return engine.view; }
+    damper::Match &match() { return engine.match; }
     damper::Bands bands() const;
     static juce::String bandId(int band, const char *what) { return "b" + juce::String(band + 1) + what; }
     std::atomic<bool> sidechainConnected{false};

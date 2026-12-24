@@ -275,6 +275,67 @@ static void sound() {
     check(most - least < 2, "about the same cut at 44.1, 48, 96 and 192 kHz: " + list);
 }
 
+static void matchChecks() {
+    kit::section("Match volume");
+    const auto in = mixOf(music(fs, 9, 0.3f), tone(3000, 9, 0.1f));
+    // The whole route: press, listen, set Wet trim. How much louder than Bypass is it before and after?
+    auto matched = [&](std::initializer_list<std::pair<const char *, float>> v, const juce::String &what) {
+        Rig r(fs);
+        for (auto [id, a] : v)
+            r.set(id, a);
+        const double plain = loudness(in, fs).integrated, before = loudness(r.process(in), fs).integrated - plain;
+        r.p.match().start();
+        r.process(in);
+        const bool done = r.p.match().done();
+        const float db = juce::Decibels::gainToDecibels(r.p.match().gain(r.p.value("mix") * 0.01f));
+        r.set("trim", db);
+        const double after = loudness(r.process(in), fs).integrated - plain;
+        check(done && before < -0.5 && std::abs(after) < 0.2,
+              what + ": " + juce::String(before, 2) + " dB becomes " + juce::String(after, 2) + " with trim " + n1(db));
+    };
+    matched({{"depth", 80}}, "normal");
+    matched({{"depth", 80}, {"live", 1}}, "No latency");
+    matched({{"depth", 80}, {"ms", 1}, {"link", 0}}, "Mid/Side");
+    matched({{"depth", 100}, {"mode", 1}, {"mix", 50}}, "Mix 50 %");
+    matched({{"depth", 80}, {"trim", 9}, {"b2db", 12}, {"mode", 1}, {"trim", -6}}, "whatever the trim was");
+    for (const char *way : {"bypass", "delta"}) {
+        Rig a(fs), b(fs);
+        for (auto *r : {&a, &b}) {
+            r->set("depth", 80);
+            r->p.match().start();
+        }
+        b.set(way, 1);
+        a.process(in);
+        b.process(in);
+        check(a.p.match().done() && b.p.match().done() &&
+                  std::abs(a.p.match().gain(1) / b.p.match().gain(1) - 1) < 1e-4f,
+              juce::String("the same answer with ") + way + " on");
+    }
+    {
+        Rig a(fs), b(fs);
+        b.p.match().start();
+        check(difference(a.process(in), b.process(in)) == 0, "listening does not touch the sound");
+    }
+    {
+        Rig r(fs);
+        r.p.match().start();
+        r.process(silence(6));
+        check(r.p.match().active() && r.p.match().progress() == 0, "silence does not count");
+        r.process(in);
+        check(r.p.match().done(), "it carries on once something plays");
+    }
+    {
+        Rig r(fs, 4096, false);
+        layout(r.p, juce::AudioChannelSet::mono());
+        r.prepare();
+        r.set("depth", 0);
+        r.p.match().start();
+        auto x = tone(1000, 5, 0.3f, fs, 1);
+        r.run(x);
+        check(r.p.match().done() && std::abs(r.p.match().gain(1) - 1) < 1e-3f, "mono, nothing cut: no change");
+    }
+}
+
 static void bandChecks() {
     kit::section("Bands");
     damper::Bands one{}, two{};
@@ -472,6 +533,52 @@ static void window() {
     savePng(snapshot(ed), juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/notice.png"));
     r.p.set("external", 0);
     check(quiet == 0 && warned > 50 && notices() == 0, "an unconnected sidechain is mentioned at the top, only then");
+    auto *match = [&]() -> juce::TextButton * {
+        for (auto *c : ed.bodyForTest().getChildren())
+            if (auto *b = dynamic_cast<juce::TextButton *>(c); b && b->getButtonText() == "Match volume")
+                return b;
+        return nullptr;
+    }();
+    if (check(match != nullptr, "Match volume found")) {
+        const auto loop = mixOf(music(fs, 2, 0.3f), tone(3000, 2, 0.1f));
+        auto play = [&](int times) {
+            for (int i = 0; i < times; ++i) {
+                auto y = loop;
+                r.run(y);
+                ed.tick();
+            }
+        };
+        r.p.loadPreset(factoryPresets()[0]);
+        r.p.set("depth", 90);
+        match->onClick();
+        const auto first = match->getButtonText();
+        play(1);
+        check(first == "4 s" && match->getButtonText() == "3 s" && match->getToggleState(),
+              "pressing it counts down (" + first + ", " + match->getButtonText() + ")");
+        savePng(snapshot(ed), juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/match.png"));
+        play(2);
+        const float set = r.p.value("trim");
+        check(set > 0.4f && match->getButtonText() == "Match volume" && !match->getToggleState(),
+              "then sets Wet trim (" + n1(set) + " dB)");
+        r.p.undo();
+        check(std::abs(r.p.value("trim")) < 0.05f && std::abs(r.p.value("depth") - 90) < 0.1, "one undo takes it back");
+        match->onClick();
+        match->onClick();
+        play(3);
+        check(std::abs(r.p.value("trim")) < 0.05f && !r.p.match().active(), "pressing again stops it");
+        match->onClick();
+        play(1);
+        r.p.loadPreset(factoryPresets()[2]);
+        play(3);
+        check(std::abs(r.p.value("trim")) < 0.05f && !r.p.edited(), "another preset stops it, and is left as it was");
+        // Hard squash cuts more than Wet trim can make up for.
+        r.p.loadFactoryPreset("Hard squash");
+        r.p.set("mix", 30);
+        match->onClick();
+        play(3);
+        check(r.p.value("trim") <= 12, "it stays within Wet trim (" + n1(r.p.value("trim")) + " dB)");
+        r.p.loadPreset(factoryPresets()[0]);
+    }
     ed.setSize(1680, 858);
     check(snapshot(ed, 1).getWidth() == 1680, "it resizes");
 }
@@ -533,6 +640,7 @@ int main(int argc, char **argv) {
     for (auto [n, f] : {std::pair{"engine", engineChecks},
                         {"bands", bandChecks},
                         {"sound", sound},
+                        {"match", matchChecks},
                         {"plugin", plugin},
                         {"saved", saved},
                         {"presets", presetChecks},
