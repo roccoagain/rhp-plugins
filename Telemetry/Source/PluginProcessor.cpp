@@ -11,6 +11,8 @@ void TelemetryProcessor::prepareToPlay(double rate, int) {
         meter.prepare(rate);
         analyser.prepare(rate);
     }
+    // Some hosts send nothing while stopped, and prepare again before the next play.
+    wasPlaying = false;
     if (!isThreadRunning())
         startThread(Priority::low);
 }
@@ -20,8 +22,21 @@ void TelemetryProcessor::run() {
         wait(50);
     }
 }
+// True for the block where the host goes from stopped to playing within the first beat of the song (or in a count-in
+// before it). Playing on from the middle is not a new start, and neither is a loop jumping back to the top.
+bool TelemetryProcessor::startedFromTop() {
+    const auto *head = getPlayHead();
+    const auto at = head != nullptr ? head->getPosition() : juce::nullopt;
+    const bool playing = at && at->getIsPlaying(), started = playing && !wasPlaying;
+    wasPlaying = playing;
+    const auto beat = started ? at->getPpqPosition() : juce::nullopt;
+    return beat && *beat < 1;
+}
 void TelemetryProcessor::processBlock(juce::AudioBuffer<float> &b, juce::MidiBuffer &) {
     juce::ScopedNoDenormals noDenormals;
+    // Before anything can return, so that no start or stop is missed.
+    if (startedFromTop())
+        meter.restart();
     const int chans = std::min(getMainBusNumInputChannels(), b.getNumChannels());
     if (chans <= 0 || preparedRate <= 0)
         return;

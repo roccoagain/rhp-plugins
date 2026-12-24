@@ -25,7 +25,7 @@ juce::String TelemetryEditor::camelot(int key, bool minor) {
 
 TelemetryEditor::TelemetryEditor(TelemetryProcessor &pr) : Window(pr, 404, 520), p(pr) {
     help(restart,
-         "Clears the loudness readings and starts measuring again. Press it before playing the song from the top.");
+         "Clears the loudness readings and starts measuring again. Playing the song from the top does this by itself.");
     restart.onClick = [this] {
         p.meter.restart();
         tick();

@@ -90,6 +90,61 @@ static void plugin() {
     check(near(b.p.meter.momentary, -20, 0.2), "broken samples do not break it: " + n1(b.p.meter.momentary));
 }
 
+// Louder or quieter than before, so the reading shows whether the old sound still counts.
+static void songStart() {
+    kit::section("Song start");
+    const auto loud = tone(1000, 5, 0.1f), quiet = tone(1000, 5, 0.05f);
+    // Plays the loud tone from the top, stops with the host still sending silence, then plays the quiet one from a
+    // beat.
+    auto again = [&](double beat, bool sendsWhileStopped = true) {
+        Rig r;
+        r.process(loud);
+        r.head.playing = false;
+        if (sendsWhileStopped)
+            r.process(silence(1));
+        else
+            r.prepare();
+        r.head.ppq = beat;
+        r.head.playing = true;
+        r.process(quiet);
+        return std::pair{r.p.meter.integrated.load(), r.p.meter.peak.load()};
+    };
+    const auto fresh = [](auto m) { return near(m.first, -26, 0.1) && near(m.second, -26, 0.1); };
+    const auto kept = [](auto m) { return m.first > -23.5f && near(m.second, -20, 0.1); };
+    const auto say = [](auto m) { return n1(m.first) + ", peak " + n1(m.second); };
+    for (double beat : {0.0, 0.02, -4.0}) {
+        const auto m = again(beat);
+        check(fresh(m), "playing from beat " + juce::String(beat, 2) + " starts over: " + say(m));
+    }
+    const auto unsent = again(0, false);
+    check(fresh(unsent), "also when the host sends nothing while stopped: " + say(unsent));
+    for (double beat : {1.0, 10.0}) {
+        const auto m = again(beat);
+        check(kept(m), "resuming at beat " + juce::String(beat, 0) + " keeps the reading: " + say(m));
+    }
+
+    Rig loop;
+    loop.process(loud);
+    loop.head.ppq = 0;
+    loop.process(quiet);
+    const std::pair looped{loop.p.meter.integrated.load(), loop.p.meter.peak.load()};
+    check(kept(looped), "looping back to the top keeps the reading: " + say(looped));
+
+    Rig stopped;
+    stopped.process(loud);
+    const float was = stopped.p.meter.integrated;
+    stopped.head.playing = false;
+    stopped.process(silence(1));
+    stopped.head.ppq = 0;
+    stopped.process(silence(1));
+    check(near(stopped.p.meter.integrated, was, 0.3), "going back to the top without playing keeps the reading");
+
+    Rig bare;
+    bare.p.setPlayHead(nullptr);
+    bare.process(loud);
+    check(near(bare.p.meter.integrated, -20, 0.1), "works in a host with no transport");
+}
+
 static void play(TelemetryEditor &ed, Host<TelemetryProcessor> &r, Buf &b) {
     const int frame = (int)(r.rate / 30);
     for (int i = 0; i + frame <= b.getNumSamples(); i += frame) {
@@ -187,6 +242,7 @@ int main(int argc, char **argv) {
     for (auto [n, f] : {std::pair{"loudness", loudnessChecks},
                         {"peak", peakChecks},
                         {"plugin", plugin},
+                        {"start", songStart},
                         {"tempo", tempoChecks},
                         {"key", keyChecks},
                         {"follow", followChecks},

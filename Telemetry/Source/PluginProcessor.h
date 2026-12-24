@@ -18,6 +18,8 @@ public:
 
 private:
     void run() override;
+    bool startedFromTop();
+    bool wasPlaying = false;
     double preparedRate = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TelemetryProcessor)
 };
