@@ -1,6 +1,6 @@
 #include "PluginEditor.h"
 
-static const juce::Rectangle<float> viewBox{2, 42, 796, 256};
+static const juce::Rectangle<float> viewBox{2, 42, 876, 256};
 
 using ::draw::glow;
 
@@ -83,7 +83,7 @@ static ui::Knob::Options mainKnob() {
 }
 
 FlintEditor::FlintEditor(FlintProcessor &pr)
-    : Window(pr, 800, 468), p(pr),
+    : Window(pr, 880, 468), p(pr),
       attack(*pr.state.getParameter("attack"), "Attack", "Boosts or softens the initial hit.", mainKnob()),
       sustain(*pr.state.getParameter("sustain"), "Sustain", "Raises or tightens everything after the hit.", mainKnob()),
       mix(*pr.state.getParameter("mix"), "Dry/Wet", "How much of the shaping reaches the output.", ui::Knob::Options{}),
@@ -96,15 +96,16 @@ FlintEditor::FlintEditor(FlintProcessor &pr)
                 {"High", "React above 4 kHz, for hats."}},
                2, 6, 6),
       external(pr.state, "external", "Sidechain", "React to the track you send to this plugin's sidechain input."),
-      clip(pr.state, "clip", "Clip", "Keeps the output from going over 0 dBFS."), view(pr) {
-    add({&view, &attack, &sustain, &mix, &gain, &emphasis, &external, &listen, &clip});
+      clip(pr.state, "clip", "Clip", "Keeps the output from going over 0 dBFS."),
+      bypass(pr.state, "bypass", "Bypass", "Plays the original sound."), view(pr) {
+    add({&view, &attack, &sustain, &mix, &gain, &emphasis, &external, &listen, &clip, &presets, &bypass});
+    rhp::connect(presets, p, [this](const juce::String &s) { say(s); });
     listen.setClickingTogglesState(true);
     listen.onClick = [this] { p.listen = listen.getToggleState(); };
     help(listen, "Hear the signal Flint reacts to. Turns off when the window closes.");
     help(view,
          "The last few seconds. White is the sound, " ACCENT_NAME " is what Flint adds, grey is what it takes away.");
     clip.onStateChange = [this] { view.repaint(); };
-    external.onStateChange = [this] { body.repaint(0, 0, W, 48); };
     p.readSlices([](const auto &) {}); // left over from before the window opened
     open();
     timerCallback();
@@ -132,12 +133,18 @@ void FlintEditor::timerCallback() {
     if (view.clipping != (clipHold > 0)) {
         view.clipping = clipHold > 0;
         changed = true;
-        body.repaint(0, 0, W, 48);
     }
     if (changed)
         view.repaint();
-    if (const bool c = p.externalConnected; c != connected) {
-        connected = c;
+    presets.show(p.presetName(), p.edited(), p.canUndo(), p.canRedo());
+
+    auto now = message();
+    if (now.isEmpty() && external.getToggleState() && !p.externalConnected)
+        now = "No sidechain connected";
+    if (now.isEmpty() && view.clipping)
+        now = "Clipping";
+    if (now != notice) {
+        notice = now;
         body.repaint(0, 0, W, 48);
     }
 }
@@ -147,15 +154,15 @@ void FlintEditor::draw(juce::Graphics &g) {
     ::draw::put(g, "Flint", {18, 10, 90, 34}, Look::figures(25), col::text, J::centredLeft);
     ::draw::put(g, "Emphasis", emphasis.getBounds().toFloat().withHeight(18).translated(0, -30),
                 Look::text(theme::labelText), col::dim, J::centred);
-    // Only when something needs saying.
-    if (external.getToggleState() && !connected)
-        ::draw::put(g, "No sidechain connected", {120, 12, 300, 30}, Look::text(13), col::dim, J::centredLeft);
-    if (clipHold > 0)
-        ::draw::put(g, "Clipping", {598, 12, 100, 30}, Look::text(13), col::text, J::centredRight);
+    g.setColour(notice == "Clipping" ? col::text : col::dim);
+    g.setFont(Look::text(13));
+    g.drawFittedText(notice, {566, 8, 148, 38}, J::centredLeft, 2, 0.8f);
 }
 void FlintEditor::layout() {
     view.setBounds(viewBox.toNearestInt());
-    clip.setBounds(W - 90, 12, 74, 30);
+    presets.setBounds(104, 12, 450, 30);
+    clip.setBounds(W - 158, 12, 62, 30);
+    bypass.setBounds(W - 90, 12, 74, 30);
     // One row, evenly spaced: the two that matter most first and bigger, then what Flint listens to, then the mix.
     const int top = 306, tall = 148, kh = 126, bh = 30, middle = top + 18 + (tall - 38) / 2;
     juce::Component side; // stands for Sidechain over Listen

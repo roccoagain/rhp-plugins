@@ -20,7 +20,8 @@ static rhp::Params params() {
     add("attack", "Attack", -100, 100, 0, "%");
     add("sustain", "Sustain", -100, 100, 0, "%");
     add("mix", "Dry/Wet", 0, 100, 100, "%");
-    l.onOff("clip", "Clip", true);
+    // Was on by default up to 0.1.1. Projects always hold the value itself, so those from then keep it on.
+    l.onOff("clip", "Clip", false);
     l.onOff("external", "External Sidechain", false);
     add("scgain", "Sidechain Gain", -24, 24, 0, "dB");
     l.choice("emphasis", "Emphasis", {"Off", "Low", "Mid", "High"}, 0);
@@ -28,7 +29,9 @@ static rhp::Params params() {
     return l;
 }
 
-FlintProcessor::FlintProcessor() : Processor("Flint", "FLINT", params(), true) {
+// Presets leave the sidechain alone: whether there is one depends on the song.
+FlintProcessor::FlintProcessor()
+    : PresetProcessor("Flint", "FLINT", params(), factoryPresets(), {"bypass", "external", "scgain"}, true) {
     pAttack = raw("attack");
     pSustain = raw("sustain");
     pMix = raw("mix");
@@ -72,7 +75,7 @@ void FlintProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
     const bool connected = getBusCount(true) > 1 && getBus(true, 1)->isEnabled();
     externalConnected = connected;
     engaged.setTargetValue(*pBypass > 0.5f ? 0.f : 1.f);
-    if (n == 0 || channels == 0 || (*pBypass > 0.5f && !engaged.isSmoothing()))
+    if (n == 0 || channels == 0)
         return;
 
     const bool external = connected && *pExternal > 0.5f, clip = *pClip > 0.5f, solo = listen;
@@ -100,8 +103,11 @@ void FlintProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
                                                 : 0.0f); // a bad sample must not stick in the filters or envelopes
             level = std::max(level, std::abs(det[c]));
         }
-        const auto g = shaper.next(level, attack.getNextValue(), sustain.getNextValue(), external);
+        auto g = shaper.next(level, attack.getNextValue(), sustain.getNextValue(), external);
         const float wet = mix.getNextValue(), on = engaged.getNextValue();
+        // Bypassed, the view keeps moving and shows the sound as it is.
+        g.attack *= on;
+        g.sustain *= on;
         if (std::abs(g.attack) > std::abs(topA))
             topA = g.attack;
         if (std::abs(g.sustain) > std::abs(topS))
@@ -112,10 +118,12 @@ void FlintProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
             const float dry = out[c][i];
             float y = solo ? det[std::min(c, std::max(0, sideChannels - 1))] : out[c][i] * amount;
             if (clip && std::abs(y) > 1.0f) {
-                over = true;
+                over |= on > 0;
                 y = std::copysign(1.0f, y);
             }
-            if (on < 1)
+            if (on <= 0)
+                y = dry;
+            else if (on < 1)
                 y = dry + on * (y - dry);
             out[c][i] = y;
             slice.out[c] = std::max(slice.out[c], std::abs(y));

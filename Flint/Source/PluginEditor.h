@@ -1,6 +1,6 @@
 #pragma once
 #include "PluginProcessor.h"
-#include <Widgets.h>
+#include <PresetMenu.h>
 
 // The last few seconds: the sound on top, and the attack and sustain gain that shaped it underneath, on the same time
 // axis.
@@ -29,12 +29,13 @@ private:
     void draw(juce::Graphics &) override;
     void timerCallback() override;
     FlintProcessor &p;
+    ui::PresetBar presets;
     ui::Knob attack, sustain, mix, gain;
     ui::Choice emphasis;
-    ui::Switch external, clip;
+    ui::Switch external, clip, bypass;
     juce::TextButton listen{"Listen"};
     View view;
     int clipHold = 0;
-    bool connected = false;
+    juce::String notice; // at the top, only when something needs saying
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FlintEditor)
 };

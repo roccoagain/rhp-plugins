@@ -70,9 +70,9 @@ This is only the map: the headers are short and commented, so read one before us
 
 **`Plugin/`: processors**, `namespace rhp`. Derive from the first one that is enough:
 - `Basic`: saves nothing (Telemetry).
-- `Processor`: parameters, plus `saveMore` / `loadMore` for anything else (Flint).
+- `Processor`: parameters, plus `saveMore` / `loadMore` for anything else.
 - `WithUndo<Document>`: undo over the parameters and one more thing, such as a drawn curve (Clutch).
-- `PresetProcessor`: presets that are parameter values (Damper). `rhp::connect` in `PresetMenu.h` sets up the preset strip.
+- `PresetProcessor`: presets that are parameter values (Damper, Flint). `rhp::connect` in `PresetMenu.h` sets up the preset strip.
 
 Controls make undo steps by themselves. In code, hold `const auto both = p.step();` while setting several parameters, and call `checkpoint()` before changing the document.
 

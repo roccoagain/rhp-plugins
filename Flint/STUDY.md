@@ -11,7 +11,7 @@ screenshot in them, and the demo video on the [Live page](https://www.ableton.co
 |---|---|
 | Attack, -100 to +100 % | Amplifies or attenuates the transient |
 | Sustain, -100 to +100 % | Changes the level of everything after the transient |
-| Clip + LED | Keeps the processed signal from exceeding 0 dBFS. On in every shot, including an untouched instance, so probably the default |
+| Clip + LED | Keeps the processed signal from exceeding 0 dBFS. On in every shot, including an untouched instance, so probably the default. Flint starts with it off |
 | Dry/Wet | How much of the shaping reaches the output |
 | Sidechain: External, Source, Gain, Listen | Another track can drive the shaping |
 | Emphasis: Off / Low / Mid / High | The detector hears one band only ("Mid for snares or Low with kicks"). The audio itself is not filtered |

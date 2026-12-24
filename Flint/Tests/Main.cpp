@@ -99,11 +99,12 @@ static void sound() {
         section("Clip and Dry/Wet");
         auto loud = drum;
         loud.applyGain(9);
-        Rig a(48000, {{"attack", 100}, {"sustain", 100}});
+        Rig a(48000, {{"attack", 100}, {"sustain", 100}, {"clip", 1}});
         check(a.process(loud).getMagnitude(0, loud.getNumSamples()) <= 1.f && a.p.clipped,
               "Clip on: never over 0 dBFS, light on");
-        Rig b(48000, {{"attack", 100}, {"clip", 0}});
-        check(b.process(loud).getMagnitude(0, loud.getNumSamples()) > 1.5f, "Clip off: goes over");
+        Rig b(48000, {{"attack", 100}});
+        check(b.process(loud).getMagnitude(0, loud.getNumSamples()) > 1.5f && !b.p.clipped,
+              "Clip starts off: goes over");
         Rig c(48000, {{"attack", 100}, {"mix", 0}});
         const auto o = c.process(drum);
         check(juce::exactlyEqual(o.getSample(0, 48010), drum.getSample(0, 48010)), "0 % wet is the dry signal");
@@ -195,6 +196,64 @@ static void sound() {
         for (int i = 26000; i < 48000; ++i)
             same &= juce::exactlyEqual(out.getSample(0, i), steady.getSample(0, i));
         check(same, "then the sound is untouched");
+        r.p.readSlices([](const auto &) {});
+        r.p.attackDb = r.p.sustainDb = 0;
+        r.set("clip", 1);
+        auto loud = tone(200, 0.5, 1.5f);
+        r.run(loud, 480);
+        bool asIs = true;
+        const int seen = r.p.readSlices([&](const FlintProcessor::Slice &x) {
+            asIs &= juce::exactlyEqual(x.in[0], x.out[0]) && juce::exactlyEqual(x.sustain, 0.f);
+        });
+        check(seen > 30 && asIs && juce::exactlyEqual(r.p.sustainDb.load(), 0.f) && !r.p.clipped,
+              "the view keeps moving and shows the sound as it is");
+    }
+}
+
+static void presetChecks() {
+    {
+        section("Undo");
+        Rig r;
+        check(!r.p.canUndo() && !r.p.edited() && r.p.presetName() == "Start", "a new one starts clean");
+        r.p.set("attack", 40);
+        r.p.set("bypass", 1);
+        check(r.p.edited(), "an edit is noticed");
+        r.p.undo();
+        check(std::abs(r.p.value("attack")) < 0.01 && !r.p.edited() && r.p.value("bypass") > 0.5f,
+              "undo takes back Attack and leaves Bypass alone");
+        r.p.redo();
+        check(std::abs(r.p.value("attack") - 40) < 0.01, "redo");
+        r.p.loadFactoryPreset("Kick punch");
+        r.p.undo();
+        check(std::abs(r.p.value("attack") - 40) < 0.01 && r.p.value("emphasis") < 0.5f && r.p.presetName() == "Start",
+              "choosing a preset is one step");
+    }
+    section("Presets");
+    const auto in = beat(4);
+    for (auto &pr : factoryPresets()) {
+        Rig r(48000, {{"external", 1}, {"scgain", 6}, {"bypass", 1}});
+        r.p.loadPreset(pr);
+        const bool kept = r.p.value("external") > 0.5f && r.p.value("scgain") > 5.9f && r.p.value("bypass") > 0.5f;
+        r.set("external", 0);
+        r.set("bypass", 0);
+        r.prepare();
+        bool ids = true;
+        for (auto &[id, v] : pr.values)
+            ids &= r.p.state.getParameter(id) != nullptr && std::abs(r.p.value(id) - v) < 0.01f;
+        const auto out = r.process(in);
+        const double level = rmsDb(out) - rmsDb(in), change = errDb(in, out, 0, 0);
+        check(ids && kept && !r.p.edited() && std::abs(level) < 9 && (change > -40) == !pr.values.empty(),
+              pr.name + ": level " + juce::String(level, 1) + " dB, peak " + juce::String(peakDb(out) - peakDb(in), 1) +
+                  " dB, difference " + juce::String(change, 1) + " dB");
+    }
+    {
+        section("Your own presets");
+        const auto f = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/test.flint");
+        Rig a(48000, {{"attack", 33}, {"clip", 1}}), b;
+        check(a.p.savePreset(f) && b.p.loadPreset(f) && std::abs(b.p.value("attack") - 33) < 0.01 &&
+                  b.p.value("clip") > 0.5f && !b.p.edited() && b.p.presetName() == "test",
+              "save and load");
+        f.deleteFile();
     }
 }
 
@@ -210,7 +269,7 @@ static void window() {
     auto count = [](const juce::Image &i, juce::Rectangle<int> a, auto test) { return countPixels(i, a, test); };
     auto accent = like(col::ion);
     const juce::Rectangle<int> wave(200, 98, 1200, 290), attackUp(212, 398, 1170, 38), sustainDown(212, 544, 1170, 38),
-        lit(1200, 24, 196, 60);
+        said(1132, 24, 296, 60);
     pump(0.1);
     const auto idle = snap();
     save(idle, "-idle");
@@ -235,28 +294,30 @@ static void window() {
           "attack lane goes up, sustain lane goes down");
     check(allPixels(play, play.getBounds(), onlyAccent(col::ion)), "black, white and the accent only");
     auto white = like(col::text, 36);
-    check(count(play, lit, white) == 0, "Clipping is dark below 0 dBFS");
+    check(count(play, said, white) == 0, "Clipping is dark below 0 dBFS");
     groove.applyGain(2.8f);
+    r.set("clip", 1);
     r.set("attack", 80);
     r.set("sustain", 10);
     r.set("emphasis", 2);
     feed(groove);
     const auto hot = snap();
     save(hot, "-clipping");
-    check(count(hot, lit, white) > 50, "Clipping lights up");
+    check(count(hot, said, white) > 50, "Clipping lights up");
     {
-        const juce::Rectangle<int> top(240, 24, 500, 60);
-        auto said = [&] {
+        auto shown = [&] {
             pump(0.1);
-            return count(snap(), top, [](juce::Colour c) { return c.getBrightness() > 0.4f; });
+            return count(snap(), said, [](juce::Colour c) { return c.getBrightness() > 0.4f; });
         };
-        const int before = said();
+        pump(0.4); // for Clipping to go
+        const int before = shown();
         r.p.externalConnected = false;
         r.set("external", 1);
-        const int warned = said();
+        const int warned = shown();
         save(snap(), "-sidechain");
         r.set("external", 0);
-        check(before == 0 && warned > 50 && said() == 0, "an unconnected sidechain is mentioned at the top, only then");
+        check(before == 0 && warned > 50 && shown() == 0,
+              "an unconnected sidechain is mentioned at the top, only then");
     }
     if (auto *em = kit::find<ui::Choice>(*e)) {
         em->buttons[3]->onClick();
@@ -267,6 +328,18 @@ static void window() {
         check(em->value() == 1 && em->buttons[1]->getToggleState(), "and follow it");
     } else
         check(false, "Emphasis found");
+    if (auto *bar = kit::find<ui::PresetBar>(*e)) {
+        const float was = r.p.value("attack");
+        bar->next.onClick();
+        pump(0.1);
+        check(r.p.presetName() == "Punchy drums" && bar->name.getButtonText() == "Punchy drums" &&
+                  bar->undoBtn.isEnabled(),
+              "the arrow picks the next preset");
+        bar->undoBtn.onClick();
+        pump(0.1);
+        check(std::abs(r.p.value("attack") - was) < 0.01f && bar->redoBtn.isEnabled(), "the Undo button takes it back");
+    } else
+        check(false, "presets found");
     const double took = ms([&] { snap(); });
     check(took < 16, "full repaint at 2x: " + juce::String(took, 1) + " ms");
 }
@@ -284,9 +357,29 @@ static void cpuChecks() {
 static Saved<FlintProcessor> savedProjects() {
     Saved<FlintProcessor> s;
     s.examples["changed"] = [](FlintProcessor &p) { scramble(p); };
+    s.examples["untouched"] = [](FlintProcessor &) {};
+    s.examples["preset"] = [](FlintProcessor &p) { p.loadFactoryPreset("Kick punch"); };
+    s.examples["edited preset"] = [](FlintProcessor &p) {
+        p.loadFactoryPreset("Snare crack");
+        p.set("attack", 72);
+    };
+    s.more = [](FlintProcessor &p) {
+        return juce::StringArray{"preset " + p.presetName(), "edited " + juce::String((int)p.edited())};
+    };
     return s;
 }
-static void saved() { savedProjects().test(); }
+static void saved() {
+    savedProjects().test();
+    juce::MemoryBlock old;
+    Saved<FlintProcessor>::folder().getChildFile("0.1.1 untouched.state").loadFileAsData(old);
+    Rig r;
+    r.p.setStateInformation(old.getData(), (int)old.getSize());
+    r.set("attack", 100);
+    auto loud = drum;
+    loud.applyGain(9);
+    check(r.process(loud).getMagnitude(0, loud.getNumSamples()) <= 1.f,
+          "Clip stays on where it used to be the default");
+}
 
 int main(int argc, char **argv) {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -294,7 +387,8 @@ int main(int argc, char **argv) {
     if (what == "save") // save <version>: see Common/Kit/Saved.h
         return savedProjects().write(argc > 2 ? argv[2] : "");
     if (argc > 2 && what == "snapshot") { // snapshot <folder>: a picture of the window with a demo groove playing
-        Rig r(48000, {{"attack", 46}, {"sustain", -27}});
+        Rig r;
+        r.p.loadFactoryPreset("Punchy drums");
         std::unique_ptr<juce::AudioProcessorEditor> e(r.p.createEditor());
         pump(0.1);
         const auto groove = make(48000, 3.5, 2, [](double t, int c) {
@@ -312,7 +406,11 @@ int main(int argc, char **argv) {
             << "\n";
         return 0;
     }
-    for (auto [n, f] : {std::pair{"sound", sound}, {"saved", saved}, {"window", window}, {"cpu", cpuChecks}})
+    for (auto [n, f] : {std::pair{"sound", &sound},
+                        {"presets", presetChecks},
+                        {"saved", saved},
+                        {"window", window},
+                        {"cpu", cpuChecks}})
         if (what == "all" || what == n)
             f();
     return summary();

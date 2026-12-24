@@ -1,8 +1,8 @@
 #pragma once
 #include "Dsp.h"
-#include <Processor.h>
+#include "Presets.h"
 
-class FlintProcessor : public rhp::Processor {
+class FlintProcessor : public rhp::PresetProcessor {
 public:
     FlintProcessor();
     void prepareToPlay(double, int) override;

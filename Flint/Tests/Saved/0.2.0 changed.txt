@@ -1,0 +1,10 @@
+attack -99.9821
+sustain 46.3906
+mix 87.2087
+clip 0.0000
+external 1.0000
+scgain -6.5210
+emphasis 1.0000
+bypass 1.0000
+preset Start
+edited 1

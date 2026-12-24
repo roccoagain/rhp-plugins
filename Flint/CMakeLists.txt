@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 set(PLUGIN_MACOS 12.0)
 include(../Common/PluginKit.cmake)
-project(FLINT VERSION 0.1.1 LANGUAGES C CXX OBJCXX OBJC)
+project(FLINT VERSION 0.2.0 LANGUAGES C CXX OBJCXX OBJC)
 
 rhp_plugin(Flint
     NAME "Flint"
