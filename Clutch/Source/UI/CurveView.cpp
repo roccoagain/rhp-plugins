@@ -570,22 +570,23 @@ void CurveView::drawWave(juce::Graphics &g) const {
     float top = 0.02f;
     for (auto &a : volume ? v.before : v.in)
         top = std::max(top, a.load(std::memory_order_relaxed));
-    juce::RectangleList<float> back, front;
-    for (int i = 0; i < clutch::columns; ++i) {
-        const float x = r.getX() + (float)i * w;
-        if (volume) {
-            const float b = v.before[i] / top * r.getHeight(), a = v.after[i] / top * r.getHeight();
-            if (b > 0)
-                back.addWithoutMerging({x, r.getBottom() - b, w * 0.7f, b});
-            if (a > 0)
-                front.addWithoutMerging({x, r.getBottom() - a, w * 0.7f, a});
-        } else if (const float h = v.in[i] / top * r.getHeight() * 0.9f; h > 0)
-            back.addWithoutMerging({x, r.getCentreY() - h / 2, w * 0.7f, h});
+    auto x = [&](int i) { return r.getX() + ((float)i + 0.5f) * w; };
+    if (!volume) { // the same above and below the middle
+        auto half = [&](int i) { return v.in[i] / top * r.getHeight() * 0.45f; };
+        g.setColour(col::text.withAlpha(0.18f));
+        g.fillPath(draw::band(
+            clutch::columns, x, [&](int i) { return r.getCentreY() + half(i); },
+            [&](int i) { return r.getCentreY() - half(i); }));
+        return;
     }
-    g.setColour(col::text.withAlpha(volume ? 0.2f : 0.22f));
-    g.fillRectList(back);
-    g.setColour(col::text.withAlpha(0.62f));
-    g.fillRectList(front);
+    auto fill = [&](const std::atomic<float> *level, float alpha) {
+        g.setColour(col::text.withAlpha(alpha));
+        g.fillPath(draw::band(
+            clutch::columns, x, [&](int) { return r.getBottom(); },
+            [&](int i) { return r.getBottom() - level[i] / top * r.getHeight(); }));
+    };
+    fill(v.before, 0.15f);
+    fill(v.after, 0.43f);
 }
 void CurveView::drawCurve(juce::Graphics &g) const {
     const auto r = plot();

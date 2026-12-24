@@ -42,6 +42,17 @@ void node(juce::Graphics &, juce::Rectangle<float>, const juce::String &, bool o
 void glow(juce::Graphics &, const juce::Path &, juce::Colour, float width);
 void segments(juce::Graphics &, juce::Rectangle<float>, float amount, juce::Colour, float step = 4,
               float from = 0); // a level or amount as small blocks
+// A waveform or a level over time, as one continuous shape between two edges. Each function takes a step, 0 to n - 1.
+template <typename X, typename A, typename B> juce::Path band(int n, X &&x, A &&from, B &&to) {
+    juce::Path t;
+    t.preallocateSpace(6 * n + 8);
+    for (int i = 0; i < n; ++i)
+        i ? t.lineTo(x(i), to(i)) : t.startNewSubPath(x(i), to(i));
+    for (int i = n; --i >= 0;)
+        t.lineTo(x(i), from(i));
+    t.closeSubPath();
+    return t;
+}
 void countdown(juce::Graphics &, juce::Point<float> centre, float radius, float progress, const juce::String &big,
                const juce::String &small, bool bright); // time left, as a dial that fills while something listens
 void put(juce::Graphics &, const juce::String &, juce::Rectangle<float>, juce::Font, juce::Colour,

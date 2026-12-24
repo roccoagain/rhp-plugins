@@ -25,24 +25,21 @@ void View::paint(juce::Graphics &g) {
         put(juce::String(v), {x0 - 40, cy - y - 7, 32, 14}, Look::text(12), col::dim,
             juce::Justification::centredRight);
     }
-    juce::RectangleList<float> keep, added, cut;
-    for (int i = 0; i < count; ++i)
-        for (int c = 0; c < 2; ++c) {
-            const float a = Y(at(i).in[c]), b = Y(at(i).out[c]), lo = std::min(a, b), hi = std::max(a, b),
-                        x = x0 + step * (float)i;
-            auto bar = [&](juce::RectangleList<float> &to, float from, float upTo) {
-                if (upTo - from > 0.3f)
-                    to.addWithoutMerging({x, c ? cy + from : cy - upTo, step * 0.7f, upTo - from});
-            };
-            bar(keep, 0, lo);
-            bar(b > a ? added : cut, lo, hi);
-        }
-    g.setColour(col::text.withAlpha(0.6f));
-    g.fillRectList(keep);
-    g.setColour(col::rule);
-    g.fillRectList(cut);
-    g.setColour(col::ion);
-    g.fillRectList(added);
+    auto X = [&](int i) { return x0 + step * ((float)i + 0.5f); };
+    for (int c = 0; c < 2; ++c) {
+        const float side = c ? 1.f : -1.f;
+        auto in = [&](int i) { return Y(at(i).in[c]); };
+        auto out = [&](int i) { return Y(at(i).out[c]); };
+        auto fill = [&](juce::Colour k, auto from, auto upTo) {
+            g.setColour(k);
+            g.fillPath(::draw::band(
+                count, X, [&](int i) { return cy + side * from(i); }, [&](int i) { return cy + side * upTo(i); }));
+        };
+        auto kept = [&](int i) { return std::min(in(i), out(i)); };
+        fill(col::text.withAlpha(0.6f), [](int) { return 0.f; }, kept);
+        fill(col::rule, kept, in);
+        fill(col::ion, kept, out);
+    }
     if (*p.state.getRawParameterValue("clip") > 0.5f)
         for (float s : {-1.f, 1.f}) {
             juce::Path l;
@@ -58,17 +55,15 @@ void View::paint(juce::Graphics &g) {
 
     auto lane = [&](const char *name, float mid, float now, float FlintProcessor::Slice::*gain) {
         constexpr float half = 17; // px for 24 dB
-        juce::RectangleList<float> bars;
-        for (int i = 0; i < count; ++i)
-            if (const float h = juce::jlimit(-1.f, 1.f, at(i).*gain / 24) * half; std::abs(h) > 0.3f)
-                bars.addWithoutMerging({x0 + step * (float)i, mid - std::max(0.f, h), step * 0.7f, std::abs(h)});
         g.setColour(col::rule);
         g.fillRect(x0, mid - 0.5f, w, 1.f);
         for (float s : {-1.f, 1.f})
             for (float x : {x0, x0 + w - 6})
                 g.fillRect(x, mid + s * half - 0.5f, 6.f, 1.f);
         g.setColour(col::ion);
-        g.fillRectList(bars);
+        g.fillPath(::draw::band(
+            count, X, [&](int) { return mid; },
+            [&](int i) { return mid - juce::jlimit(-1.f, 1.f, at(i).*gain / 24) * half; }));
         put(name, {16, mid - 10, 60, 20}, Look::text(13), col::dim, juce::Justification::centredLeft);
         put("+24", {x0 - 32, mid - half - 7, 26, 14}, Look::text(12), col::dim, juce::Justification::centredRight);
         put("-24", {x0 - 32, mid + half - 7, 26, 14}, Look::text(12), col::dim, juce::Justification::centredRight);
