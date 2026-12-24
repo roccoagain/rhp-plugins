@@ -71,6 +71,7 @@ DamperProcessor::DamperProcessor()
                              raw(bandId(i, "db")), raw(bandId(i, "q")),    raw(bandId(i, "focus"))};
     state.addParameterListener("live", this);
     notUndone = {"bypass", "delta"};
+    borrowed = {"external", "live"};
 }
 DamperProcessor::~DamperProcessor() {
     state.removeParameterListener("live", this);

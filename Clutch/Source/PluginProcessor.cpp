@@ -95,8 +95,11 @@ void ClutchProcessor::setPattern(const Pattern &p) {
 void ClutchProcessor::saveMore(juce::ValueTree &t) {
     t.removeChild(t.getChildWithName("PATTERN"), nullptr);
     t.appendChild(pattern().save(), nullptr);
+    t.setProperty("yours", currentLoans().text(), nullptr);
 }
 void ClutchProcessor::loadMore(juce::ValueTree &t, int) {
+    setLoans(rhp::Loans::read(t["yours"].toString()));
+    t.removeProperty("yours", nullptr);
     if (const auto p = t.getChildWithName("PATTERN"); p.isValid()) {
         store(Pattern::load(p));
         t.removeChild(p, nullptr);
@@ -106,17 +109,51 @@ juce::File ClutchProcessor::presetDir() {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
         .getChildFile("Application Support/Clutch/Presets");
 }
+rhp::Loans ClutchProcessor::currentLoans() const {
+    const juce::ScopedLock l(lock);
+    return loans;
+}
+void ClutchProcessor::setLoans(const rhp::Loans &now) {
+    const juce::ScopedLock l(lock);
+    loans = now;
+}
+template <class F> void ClutchProcessor::forEachInPreset(F f) const {
+    // What presets never store or change.
+    static const juce::StringArray skipped{"bypass"};
+    for (auto *q : getParameters())
+        if (auto *r = dynamic_cast<juce::RangedAudioParameter *>(q); r && !skipped.contains(r->getParameterID()))
+            f(*r);
+}
 bool ClutchProcessor::savePreset(const juce::File &f) {
     f.getParentDirectory().createDirectory();
     auto p = pattern();
     p.name = f.getFileNameWithoutExtension();
-    p.note = "Saved by you.";
+    p.note = rhp::savedByUser;
     p.edited = false;
-    const auto x = p.save().createXml();
+    auto now = currentLoans();
+    juce::ValueTree knobs("KNOBS");
+    forEachInPreset([&](auto &r) {
+        knobs.setProperty(r.getParameterID(), r.convertFrom0to1(r.getValue()), nullptr);
+        now.keep(r);
+    });
+    auto t = p.save();
+    t.appendChild(knobs, nullptr);
+    const auto x = t.createXml();
     if (!x || !x->writeTo(f))
         return false;
+    setLoans(now);
     setPattern(p);
     return true;
+}
+template <class F> void ClutchProcessor::load(const Pattern &p, F valueOf) {
+    checkpoint();
+    auto now = currentLoans();
+    forEachInPreset([&](auto &r) { now.apply(r, valueOf(r)); });
+    setLoans(now);
+    setPattern(p);
+}
+void ClutchProcessor::loadPreset(const Pattern &p) {
+    load(p, [](auto &) { return std::optional<float>(); });
 }
 bool ClutchProcessor::loadPreset(const juce::File &f) {
     const auto x = juce::parseXML(f);
@@ -125,9 +162,27 @@ bool ClutchProcessor::loadPreset(const juce::File &f) {
     const auto t = juce::ValueTree::fromXml(*x);
     if (!t.hasType("PATTERN"))
         return false;
-    checkpoint();
-    setPattern(Pattern::load(t));
+    auto p = Pattern::load(t);
+    // The file may have been renamed since.
+    p.name = f.getFileNameWithoutExtension();
+    p.note = rhp::savedByUser;
+    p.edited = false;
+    const auto knobs = t.getChildWithName("KNOBS");
+    load(p, [&](auto &r) {
+        const auto *v = knobs.getPropertyPointer(r.getParameterID());
+        const float value = v != nullptr ? v->toString().getFloatValue() : NAN;
+        return std::isfinite(value) ? std::optional(r.convertTo0to1(value)) : std::nullopt;
+    });
     return true;
+}
+bool ClutchProcessor::edited() const {
+    const auto p = pattern();
+    bool same = !p.edited;
+    if (p.note == rhp::savedByUser) {
+        const auto now = currentLoans();
+        forEachInPreset([&](auto &r) { same &= now.untouched(r); });
+    }
+    return !same;
 }
 
 juce::AudioProcessorEditor *ClutchProcessor::createEditor() { return new ClutchEditor(*this); }

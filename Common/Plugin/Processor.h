@@ -1,5 +1,7 @@
 #pragma once
 #include "Params.h"
+#include <map>
+#include <optional>
 
 // What every plugin's processor has in common. Pick the one that fits and derive from it:
 //   Basic            no settings, nothing to save (a meter)
@@ -150,6 +152,34 @@ private:
     int inStep = 0;
 };
 
+// Settings that belong to the user, which a preset only borrows: a preset that asks for one changes it, and the next
+// preset puts it back the way the user had it. A setting the user changes in between is theirs again.
+class Loans {
+public:
+    // Sets r to wanted (0 to 1), or gives it back if the new preset does not ask for it.
+    void apply(juce::RangedAudioParameter &r, std::optional<float> wanted);
+    // Makes the current value part of the preset, for when one is saved.
+    void keep(const juce::RangedAudioParameter &);
+    // Whether r still is what the preset made it. True if the preset did not ask for it.
+    bool untouched(const juce::RangedAudioParameter &) const;
+    bool operator==(const Loans &) const = default;
+
+    // For saving with the project.
+    juce::String text() const;
+    static Loans read(const juce::String &);
+
+private:
+    struct Loan {
+        float own, lent;
+        bool operator==(const Loan &) const = default;
+    };
+    float own(const juce::RangedAudioParameter &) const;
+    std::map<juce::String, Loan> loans;
+};
+
+// The note on every preset the user saved. Projects hold it too, so it tells their presets from built-in ones.
+inline const juce::String savedByUser{"Saved by you."};
+
 // Values are in each parameter's own units; anything not listed goes back to its default.
 struct Preset {
     juce::String group, name, note;
@@ -158,7 +188,8 @@ struct Preset {
 // The preset that was loaded last, and what the parameters were then.
 struct PresetLabel {
     juce::String name, note, clean;
-    bool operator==(const PresetLabel &o) const { return name == o.name && note == o.note && clean == o.clean; }
+    Loans loans;
+    bool operator==(const PresetLabel &) const = default;
 };
 class PresetProcessor : public WithUndo<PresetLabel> {
 public:
@@ -170,7 +201,7 @@ public:
     bool loadPreset(const juce::File &);
     bool savePreset(const juce::File &);
     bool loadFactoryPreset(const juce::String &name);
-    void stepPreset(int by); // the next factory preset (1) or the one before (-1)
+    int factoryIndex() const; // of the loaded preset, or -1 if it is one the user saved
     juce::File presetDir() const;
     juce::String presetExtension() const { return getName().toLowerCase(); }
     juce::String presetName() const { return document().name; }
@@ -180,10 +211,17 @@ public:
 protected:
     PresetLabel document() const override;
     void setDocument(const PresetLabel &) override;
+    // On/off settings that depend on the song, such as a sidechain. A preset can switch one on while it is loaded, but
+    // never switches off what the user switched on.
+    juce::StringArray borrowed;
 
 private:
     template <class F> void forEachInPreset(F) const;
-    void named(const juce::String &name, const juce::String &note) { setDocument({name, note, fingerprint()}); }
+    // valueOf gives a parameter's value in the preset from 0 to 1, or nothing if the preset does not list it.
+    template <class F> void load(const juce::String &name, const juce::String &note, F valueOf);
+    void named(const juce::String &name, const juce::String &note, const Loans &loans) {
+        setDocument({name, note, fingerprint(), loans});
+    }
     juce::String fingerprint() const;
     const std::vector<Preset> &presets;
     const juce::StringArray kept;

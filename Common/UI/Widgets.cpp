@@ -205,17 +205,40 @@ void PresetBar::show(const juce::String &n, bool edited, bool canUndo, bool canR
     undoBtn.setEnabled(canUndo);
     redoBtn.setEnabled(canRedo);
 }
+void PresetBar::findSaved() {
+    files = folder.findChildFiles(juce::File::findFiles, false, "*." + extension);
+    files.sort();
+}
+void PresetBar::step(int by) {
+    findSaved();
+    const int n = builtIn + files.size();
+    // Not found, such as a preset whose file is gone: start from the first or the last.
+    int at = by > 0 ? -1 : 0;
+    if (const int i = builtInNow(); i >= 0)
+        at = i;
+    else
+        for (int k = 0; k < files.size(); ++k)
+            if (files[k].getFileNameWithoutExtension() == savedNow())
+                at = builtIn + k;
+    // A file that does not open is skipped.
+    for (int tries = 0; tries < n; ++tries) {
+        at = (at + by + n) % n;
+        if (at < builtIn)
+            return loadBuiltIn(at);
+        if (load(files[at - builtIn]))
+            return;
+    }
+}
 void PresetBar::openMenu() {
     juce::PopupMenu m;
     m.setLookAndFeel(&getLookAndFeel());
     auto safe = juce::Component::SafePointer<PresetBar>(this);
     fillMenu(m);
-    files = folder.findChildFiles(juce::File::findFiles, false, "*." + extension);
-    files.sort();
+    findSaved();
     if (!files.isEmpty())
         m.addSectionHeader("Saved by you");
     for (auto &f : files)
-        m.addItem(f.getFileNameWithoutExtension(), [safe, f] {
+        m.addItem(f.getFileNameWithoutExtension(), true, f.getFileNameWithoutExtension() == savedNow(), [safe, f] {
             if (safe && !safe->load(f))
                 safe->say("Could not open that preset.");
         });

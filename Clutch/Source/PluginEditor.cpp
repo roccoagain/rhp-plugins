@@ -34,21 +34,25 @@ void ClutchEditor::setUpTop() {
     b.folder = ClutchProcessor::presetDir();
     b.extension = "clutch";
     b.newName = "My pattern";
-    b.step = [this](int by) { stepPreset(by); };
+    b.builtIn = (int)presets::all().size();
+    b.builtInNow = [this] { return builtInNow(); };
+    b.savedNow = [this] {
+        const auto now = p.pattern();
+        return now.note == rhp::savedByUser ? now.name : juce::String();
+    };
+    b.loadBuiltIn = [this](int i) { load(i); };
     b.undo = [this] { p.undo(); };
     b.redo = [this] { p.redo(); };
     b.load = [this](const juce::File &f) { return p.loadPreset(f); };
     b.save = [this](const juce::File &f) { return p.savePreset(f); };
     b.say = [this](const juce::String &s) { say(s); };
-    b.fillMenu = [this](juce::PopupMenu &m) {
+    b.fillMenu = [this, &b](juce::PopupMenu &m) {
         const auto &all = presets::all();
-        const auto name = p.pattern().name;
+        const int now = builtInNow();
         auto safe = juce::Component::SafePointer<ClutchEditor>(this);
-        m.addItem("Flat: start from nothing", true, name == "Flat", [safe] {
-            if (safe) {
-                safe->p.checkpoint();
-                safe->p.setPattern({});
-            }
+        m.addItem("Flat: start from nothing", true, now < 0 && b.savedNow().isEmpty(), [safe] {
+            if (safe)
+                safe->p.loadPreset(Pattern());
         });
         m.addSeparator();
         for (auto &c : presets::categories()) {
@@ -56,7 +60,7 @@ void ClutchEditor::setUpTop() {
             bool here = false;
             for (int i = 0; i < (int)all.size(); ++i)
                 if (const auto &pr = all[(size_t)i]; pr.category == c) {
-                    const bool on = pr.pattern.name == name;
+                    const bool on = i == now;
                     here |= on;
                     sub.addItem(pr.pattern.name, true, on, [safe, i] {
                         if (safe)
@@ -68,7 +72,8 @@ void ClutchEditor::setUpTop() {
     };
     help(b.name, "Presets, grouped by technique. Pick one to hear it, then draw on it to make it yours.");
     help(b.next, "The next preset. Keep clicking to try them all while the song plays.");
-    help(b.saveBtn, "Saves both curves as your own preset. It shows up at the bottom of the preset menu.");
+    help(b.saveBtn,
+         "Saves the curves, knobs and switches as your own preset. It shows up at the bottom of the preset menu.");
 }
 void ClutchEditor::setUpTools() {
     const char *modeHelp[]{"Add, move and bend points.",
@@ -135,21 +140,14 @@ void ClutchEditor::focus(CurveView &v) {
 }
 
 // Presets
-void ClutchEditor::load(int i) {
+void ClutchEditor::load(int i) { p.loadPreset(presets::all()[(size_t)i].pattern); }
+int ClutchEditor::builtInNow() const {
     const auto &all = presets::all();
-    if (i < 0 || i >= (int)all.size())
-        return;
-    p.checkpoint();
-    p.setPattern(all[(size_t)i].pattern);
-}
-void ClutchEditor::stepPreset(int by) {
-    const auto &all = presets::all();
-    const auto name = p.pattern().name;
-    int at = by > 0 ? -1 : 0;
-    for (int i = 0; i < (int)all.size(); ++i)
-        if (all[(size_t)i].pattern.name == name)
-            at = i;
-    load((at + by + (int)all.size()) % (int)all.size());
+    const auto now = p.pattern();
+    for (int i = 0; i < (int)all.size() && now.note != rhp::savedByUser; ++i)
+        if (all[(size_t)i].pattern.name == now.name)
+            return i;
+    return -1;
 }
 // Layout and painting
 void ClutchEditor::layout() {
@@ -201,7 +199,7 @@ void ClutchEditor::tick() {
     timeView.refresh();
     volumeView.refresh();
     const auto s = p.pattern();
-    presetBar.show(s.name, s.edited, p.canUndo(), p.canRedo());
+    presetBar.show(s.name, p.edited(), p.canUndo(), p.canRedo());
     auto show = [](juce::ComboBox &b, double bars) {
         for (int i = 0; i < 5; ++i)
             if (lengths::bars[i] == bars && b.getSelectedId() != i + 1)

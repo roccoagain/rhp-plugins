@@ -404,6 +404,41 @@ static void plugin() {
     check(u.p.savePreset(f), "saves a preset");
     Rig v(fs);
     check(v.p.loadPreset(f) && std::abs(v.p.value("depth") - 90) < 0.1 && !v.p.edited(), "loads it back");
+
+    // Sidechain and No latency belong to the song, so presets only borrow them.
+    auto both = [](Rig &x, float external, float live) {
+        return x.p.value("external") == external && x.p.value("live") == live;
+    };
+    auto use = [](Rig &x, const char *name) { x.p.loadFactoryPreset(name); };
+    Rig s(fs);
+    s.set("external", 1);
+    s.set("live", 1);
+    bool ok = true;
+    for (auto &pr : factoryPresets()) {
+        s.p.loadPreset(pr);
+        ok &= both(s, 1, 1) && !s.p.edited();
+    }
+    check(ok && s.p.loadPreset(f) && both(s, 1, 1), "no preset switches off your sidechain or No latency");
+    Rig t(fs);
+    use(t, "Sidechain unmask");
+    ok = both(t, 1, 0);
+    use(t, "Boom");
+    ok &= both(t, 0, 1);
+    juce::MemoryBlock state;
+    t.p.getStateInformation(state);
+    Rig w(fs);
+    w.p.setStateInformation(state.getData(), (int)state.getSize());
+    use(w, "Mud");
+    check(ok && both(w, 0, 0), "one that needs them switches them on, and the next one off again");
+    w.p.set("external", 1);
+    use(w, "Sidechain unmask");
+    use(w, "Mud");
+    ok = both(w, 1, 0);
+    w.p.undo();
+    w.p.undo();
+    ok &= both(w, 1, 0) && w.p.presetName() == "Mud";
+    w.p.undo();
+    check(ok && both(w, 0, 0), "undo keeps track of whose they are");
     f.deleteFile();
 }
 
@@ -482,6 +517,18 @@ static void window() {
         bar->next.onClick();
         ed.tick();
         check(bar->name.getButtonText() == factoryPresets()[1].name, "the arrow loads the next preset");
+        const auto dir = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/presets");
+        dir.deleteRecursively();
+        bar->folder = dir;
+        bool ok = r.p.savePreset(dir.getChildFile("Mine.damper"));
+        r.p.loadPreset(factoryPresets().back());
+        bar->next.onClick();
+        ok &= r.p.presetName() == "Mine" && r.p.factoryIndex() == -1;
+        bar->next.onClick();
+        ok &= r.p.factoryIndex() == 0;
+        bar->prev.onClick();
+        check(ok && r.p.presetName() == "Mine", "the arrows go through your own presets too");
+        dir.deleteRecursively();
     } else
         check(false, "preset bar found");
     auto press = [&](const juce::String &text) {
@@ -601,13 +648,18 @@ static Saved<DamperProcessor> savedProjects() {
     Saved<P> s;
     s.examples["changed"] = [](P &p) { scramble(p); };
     s.examples["preset"] = [](P &p) { p.loadPreset(factoryPresets()[2]); };
+    s.examples["borrowed switches"] = [](P &p) {
+        p.set("live", 1);
+        p.loadFactoryPreset("Sidechain unmask");
+    };
     s.examples["edited preset"] = [](P &p) {
         p.loadPreset(factoryPresets()[3]);
         p.set("depth", 71);
     };
     s.more = [](P &p) {
         return juce::StringArray{"presetName " + p.presetName(), "presetNote " + p.presetNote(),
-                                 "edited " + juce::String((int)p.edited())};
+                                 "edited " + juce::String((int)p.edited()),
+                                 "yours " + p.state.state["yours"].toString()};
     };
     return s;
 }

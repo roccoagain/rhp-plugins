@@ -543,8 +543,76 @@ static void plugin() {
         Rig b;
         ok &= b.p.loadPreset(one) && b.p.pattern().name == "One" && b.p.pattern().time == preset("Boomerang").time;
         ok &= !b.p.loadPreset(juce::File(KIT_PLUGIN_DIR).getChildFile("CLAUDE.md"));
-        one.deleteFile();
         check(ok, "your own presets save and load");
+
+        a.set("mix", 30);
+        a.set("time", 0);
+        check(a.p.edited(), "turning a knob changes your preset");
+        ok = a.p.savePreset(one) && !a.p.edited();
+        Rig c;
+        c.set("mix", 80);
+        c.set("lows", 100);
+        c.set("bypass", 1);
+        ok &= c.p.loadPreset(one) && std::abs(c.p.value("mix") - 30) < 0.6 && c.p.value("time") < 0.5f &&
+              c.p.value("lows") < 21 && c.p.value("bypass") > 0.5f && !c.p.edited();
+        check(ok, "they keep the knobs and switches, but not Bypass");
+        juce::MemoryBlock mb;
+        c.p.getStateInformation(mb);
+        Rig d;
+        d.p.setStateInformation(mb.getData(), (int)mb.getSize());
+        d.set("lows", 200);
+        check(d.p.edited(), "a reopened project still knows the knobs of its preset");
+        d.p.loadPreset(preset("Broken CD"));
+        check(std::abs(d.p.value("mix") - 80) < 0.6 && d.p.value("time") > 0.5f &&
+                  std::abs(d.p.value("lows") - 200) < 1.1f && !d.p.edited(),
+              "the next preset gives your knobs back, except one you moved since");
+        c.p.undo();
+        check(c.p.pattern() == Pattern() && std::abs(c.p.value("mix") - 80) < 0.6, "undo takes back both");
+
+        // The way 0.1.2 and earlier wrote them: curves only.
+        auto old = preset("Boomerang");
+        old.name = "Before the file was renamed";
+        old.save().createXml()->writeTo(one);
+        Rig e;
+        e.set("mix", 80);
+        ok = e.p.loadPreset(one) && std::abs(e.p.value("mix") - 80) < 0.6 && e.p.pattern().name == "One" &&
+             e.p.pattern().time == preset("Boomerang").time && !e.p.edited();
+        check(ok, "presets saved by older versions load, and leave the knobs alone");
+        auto broken = old.save();
+        broken.appendChild({"KNOBS", {{"mix", "nan"}, {"nudge", "x"}, {"lows", 1e9}}}, nullptr);
+        broken.createXml()->writeTo(one);
+        ok = e.p.loadPreset(one);
+        for (auto *q : e.p.getParameters())
+            ok &= q->getValue() >= 0 && q->getValue() <= 1;
+        check(ok && std::abs(e.p.value("mix") - 80) < 0.6, "damaged knobs load as something playable");
+        one.deleteFile();
+    }
+    {
+        const auto dir = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/presets");
+        dir.deleteRecursively();
+        Rig a;
+        a.set("mix", 30);
+        const auto &all = presets::all();
+        // Named like a built-in one, which must not confuse the arrows.
+        bool ok = a.p.savePreset(dir.getChildFile(all[0].pattern.name + ".clutch"));
+        dir.getChildFile("M damaged.clutch").replaceWithText("no preset");
+        ok &= a.p.savePreset(dir.getChildFile("Z last.clutch"));
+        a.p.loadPreset(all.back().pattern);
+        std::unique_ptr<juce::AudioProcessorEditor> own(a.p.createEditor());
+        auto &bar = *kit::find<ui::PresetBar>(*own);
+        bar.folder = dir;
+        auto after = [&](juce::TextButton &arrow) {
+            arrow.onClick();
+            return a.p.pattern();
+        };
+        ok &= after(bar.next).note == rhp::savedByUser && a.p.pattern().name == all[0].pattern.name;
+        ok &= after(bar.next).name == "Z last";
+        ok &= after(bar.next) == all[0].pattern;
+        ok &= after(bar.prev).name == "Z last";
+        ok &= after(bar.prev).note == rhp::savedByUser;
+        ok &= after(bar.prev) == all.back().pattern;
+        check(ok, "the arrows go through your own presets too, and skip a damaged one");
+        dir.deleteRecursively();
     }
     Rig r;
     std::unique_ptr<juce::AudioProcessorEditor> base(r.p.createEditor());
@@ -699,12 +767,21 @@ static Saved<ClutchProcessor> savedProjects() {
         drawn.volumeBars = 0.5;
         p.setPattern(drawn);
     };
+    s.examples["own preset"] = [](P &p) {
+        const auto f = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/Own.clutch");
+        p.setPattern(preset("Boomerang"));
+        p.set("mix", 30);
+        p.set("time", 0);
+        p.savePreset(f);
+        f.deleteFile();
+    };
     s.examples["preset"] = [](P &p) { p.setPattern(preset("Broken CD")); };
     s.more = [](P &p) {
         juce::StringArray lines;
         const auto t = p.pattern().save();
         for (int i = 0; i < t.getNumProperties(); ++i)
             lines.add("pattern." + t.getPropertyName(i) + " " + t.getProperty(t.getPropertyName(i)).toString());
+        lines.add("edited " + juce::String((int)p.edited()));
         return lines;
     };
     return s;

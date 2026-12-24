@@ -19,7 +19,7 @@ private:
     void setUpTop();
     void setUpTools();
     void load(int preset);
-    void stepPreset(int by);
+    int builtInNow() const; // which built-in preset is loaded, or -1
     void focus(CurveView &);
     CurveView &focused() { return volumeView.focused ? volumeView : timeView; }
 

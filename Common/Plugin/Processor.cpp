@@ -43,11 +43,46 @@ void Processor::setStateInformation(const void *data, int size) {
     state.replaceState(t);
 }
 
+static bool same(float a, float b) { return std::abs(a - b) < 1e-4f; }
+float Loans::own(const juce::RangedAudioParameter &r) const {
+    const auto it = loans.find(r.getParameterID());
+    return it != loans.end() && same(it->second.lent, r.getValue()) ? it->second.own : r.getValue();
+}
+void Loans::apply(juce::RangedAudioParameter &r, std::optional<float> wanted) {
+    const float mine = own(r), v = wanted.value_or(mine);
+    // Setting a parameter can interrupt its automation, so not without a reason.
+    if (!same(r.getValue(), v))
+        r.setValueNotifyingHost(v);
+    if (wanted)
+        loans[r.getParameterID()] = {mine, r.getValue()};
+    else
+        loans.erase(r.getParameterID());
+}
+void Loans::keep(const juce::RangedAudioParameter &r) { loans[r.getParameterID()] = {own(r), r.getValue()}; }
+bool Loans::untouched(const juce::RangedAudioParameter &r) const {
+    const auto it = loans.find(r.getParameterID());
+    return it == loans.end() || same(it->second.lent, r.getValue());
+}
+juce::String Loans::text() const {
+    juce::StringArray s;
+    for (auto &[id, l] : loans)
+        s.add(id + " " + juce::String(l.own, 6) + " " + juce::String(l.lent, 6));
+    return s.joinIntoString(";");
+}
+Loans Loans::read(const juce::String &s) {
+    Loans l;
+    for (auto &t : juce::StringArray::fromTokens(s, ";", ""))
+        if (const auto v = juce::StringArray::fromTokens(t, " ", ""); v.size() == 3)
+            l.loans[v[0]] = {juce::jlimit(0.f, 1.f, v[1].getFloatValue()),
+                             juce::jlimit(0.f, 1.f, v[2].getFloatValue())};
+    return l;
+}
+
 PresetProcessor::PresetProcessor(const juce::String &name, const juce::String &tag, Params params,
                                  const std::vector<Preset> &list, juce::StringArray keep, bool sidechain)
     : WithUndo(name, tag, std::move(params), sidechain), presets(list), kept(std::move(keep)),
       presetTag(tag + "PRESET") {
-    named(presets[0].name, presets[0].note);
+    named(presets[0].name, presets[0].note, {});
 }
 template <class F> void PresetProcessor::forEachInPreset(F f) const {
     for (auto *q : getParameters())
@@ -61,23 +96,35 @@ juce::String PresetProcessor::fingerprint() const {
 }
 PresetLabel PresetProcessor::document() const {
     const auto &t = state.state;
-    return {t.getProperty("preset", presets[0].name), t.getProperty("note", presets[0].note), t.getProperty("clean")};
+    return {t.getProperty("preset", presets[0].name), t.getProperty("note", presets[0].note), t.getProperty("clean"),
+            Loans::read(t["yours"].toString())};
 }
 void PresetProcessor::setDocument(const PresetLabel &d) {
     state.state.setProperty("preset", d.name, nullptr);
     state.state.setProperty("note", d.note, nullptr);
     state.state.setProperty("clean", d.clean, nullptr);
+    state.state.setProperty("yours", d.loans.text(), nullptr);
+}
+template <class F> void PresetProcessor::load(const juce::String &name, const juce::String &note, F valueOf) {
+    checkpoint();
+    auto loans = document().loans;
+    forEachInPreset([&](auto &r) {
+        const std::optional<float> v = valueOf(r);
+        if (borrowed.contains(r.getParameterID()))
+            loans.apply(r, v && *v > 0.5f ? v : std::nullopt);
+        else
+            r.setValueNotifyingHost(v.value_or(r.getDefaultValue()));
+    });
+    named(name, note, loans);
 }
 void PresetProcessor::loadPreset(const Preset &preset) {
-    checkpoint();
-    forEachInPreset([&](auto &r) {
-        float v = r.getDefaultValue();
+    load(preset.name, preset.note, [&](auto &r) {
+        std::optional<float> v;
         for (auto &[id, x] : preset.values)
             if (r.getParameterID() == id)
                 v = r.convertTo0to1(x);
-        r.setValueNotifyingHost(v);
+        return v;
     });
-    named(preset.name, preset.note);
 }
 bool PresetProcessor::loadFactoryPreset(const juce::String &name) {
     for (auto &p : presets)
@@ -87,13 +134,12 @@ bool PresetProcessor::loadFactoryPreset(const juce::String &name) {
         }
     return false;
 }
-void PresetProcessor::stepPreset(int by) {
-    const int n = (int)presets.size();
-    int at = by > 0 ? -1 : 0;
-    for (int i = 0; i < n; ++i)
-        if (presetName() == presets[(size_t)i].name)
-            at = i;
-    loadPreset(presets[(size_t)((at + by + n) % n)]);
+int PresetProcessor::factoryIndex() const {
+    const auto now = document();
+    for (int i = 0; i < (int)presets.size() && now.note != savedByUser; ++i)
+        if (now.name == presets[(size_t)i].name)
+            return i;
+    return -1;
 }
 juce::File PresetProcessor::presetDir() const {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
@@ -105,20 +151,17 @@ bool PresetProcessor::savePreset(const juce::File &f) {
     forEachInPreset([&](auto &r) { x.setAttribute(r.getParameterID(), r.convertFrom0to1(r.getValue())); });
     if (!x.writeTo(f))
         return false;
-    named(f.getFileNameWithoutExtension(), "Saved by you.");
+    named(f.getFileNameWithoutExtension(), savedByUser, document().loans);
     return true;
 }
 bool PresetProcessor::loadPreset(const juce::File &f) {
     const auto x = juce::parseXML(f);
     if (!x || !x->hasTagName(presetTag))
         return false;
-    checkpoint();
-    forEachInPreset([&](auto &r) {
+    load(f.getFileNameWithoutExtension(), savedByUser, [&](auto &r) {
         const auto id = r.getParameterID();
-        r.setValueNotifyingHost(x->hasAttribute(id) ? r.convertTo0to1((float)x->getDoubleAttribute(id))
-                                                    : r.getDefaultValue());
+        return x->hasAttribute(id) ? std::optional(r.convertTo0to1((float)x->getDoubleAttribute(id))) : std::nullopt;
     });
-    named(f.getFileNameWithoutExtension(), "Saved by you.");
     return true;
 }
 } // namespace rhp

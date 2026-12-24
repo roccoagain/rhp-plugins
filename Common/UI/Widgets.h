@@ -102,7 +102,10 @@ struct PresetBar : juce::Component {
     void show(const juce::String &name, bool edited, bool canUndo, bool canRedo);
 
     std::function<void(juce::PopupMenu &)> fillMenu; // the built-in presets
-    std::function<void(int)> step;                   // -1 or 1
+    int builtIn = 0;                                 // how many there are
+    std::function<void(int)> loadBuiltIn;            // counting from 0
+    std::function<int()> builtInNow;                 // the loaded one, or -1
+    std::function<juce::String()> savedNow;          // the name of the user's own preset, if that is what is loaded
     std::function<void()> undo, redo;
     std::function<bool(const juce::File &)> load, save; // the user's own presets; false if it failed
     std::function<void(const juce::String &)> say;      // shows a message to the user
@@ -113,6 +116,8 @@ struct PresetBar : juce::Component {
 private:
     void openMenu();
     void openSave();
+    void step(int by); // through the built-in presets and then the user's own, like the menu
+    void findSaved();
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Array<juce::File> files;
     std::vector<std::pair<juce::Button *, int>> extras;

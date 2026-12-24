@@ -8,7 +8,10 @@ inline void connect(ui::PresetBar &bar, PresetProcessor &p, std::function<void(c
     bar.folder = p.presetDir();
     bar.extension = p.presetExtension();
     bar.newName = "My preset";
-    bar.step = [&p](int by) { p.stepPreset(by); };
+    bar.builtIn = (int)p.factory().size();
+    bar.builtInNow = [&p] { return p.factoryIndex(); };
+    bar.savedNow = [&p] { return p.factoryIndex() < 0 ? p.presetName() : juce::String(); };
+    bar.loadBuiltIn = [&p](int i) { p.loadPreset(p.factory()[(size_t)i]); };
     bar.undo = [&p] { p.undo(); };
     bar.redo = [&p] { p.redo(); };
     bar.load = [&p](const juce::File &f) { return p.loadPreset(f); };
@@ -19,7 +22,7 @@ inline void connect(ui::PresetBar &bar, PresetProcessor &p, std::function<void(c
         for (auto &f : p.factory()) {
             if (group != f.group)
                 m.addSectionHeader(group = f.group);
-            m.addItem(f.name, true, p.presetName() == f.name, [&p, &f, safe] {
+            m.addItem(f.name, true, &f == &p.factory()[0] + p.factoryIndex(), [&p, &f, safe] {
                 if (safe) // the menu can outlive the window
                     p.loadPreset(f);
             });
