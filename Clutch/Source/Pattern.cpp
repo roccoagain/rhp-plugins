@@ -55,3 +55,19 @@ Pattern Pattern::load(const juce::ValueTree &t) {
     p.volume = read(t["volume"].toString(), 1, 1);
     return p;
 }
+void Bank::save(juce::ValueTree &t) const {
+    for (int i = 0; i < size; ++i)
+        if (const auto &p = patterns[(size_t)i]; i == 0 || !(p == Pattern())) {
+            auto x = p.save();
+            if (i > 0)
+                x.setProperty("slot", i + 1, nullptr);
+            t.appendChild(x, nullptr);
+        }
+}
+Bank Bank::load(const juce::ValueTree &t) {
+    Bank b;
+    for (const auto &x : t)
+        if (const int i = (int)x.getProperty("slot", 1) - 1; x.hasType("PATTERN") && i >= 0 && i < size)
+            b.patterns[(size_t)i] = Pattern::load(x);
+    return b;
+}

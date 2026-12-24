@@ -3,11 +3,21 @@
 static const juce::Rectangle<int> drawBox{16, 56, 968, 428}, row{16, 496, 968, 126};
 static const double grids[]{0, 1, 0.5, 0.25, 0.125, 1.0 / 3, 1.0 / 6};
 
+static std::vector<ui::Choice::Item> slotItems() {
+    std::vector<ui::Choice::Item> items;
+    for (int i = 1; i <= Bank::size; ++i)
+        items.push_back({juce::String(i), "Pattern " + juce::String(i) +
+                                              ". Each one has its own two curves. Automate Pattern to switch between "
+                                              "them during the song."});
+    return items;
+}
+
 ClutchEditor::ClutchEditor(ClutchProcessor &pr)
     : Window(pr, 1000, 636), p(pr), timeView(pr, tools, false), volumeView(pr, tools, true),
       timeOn(pr.state, "time", "Time", "Switches the time curve on or off."),
       volumeOn(pr.state, "volume", "Volume", "Switches the volume curve on or off."),
       bypass(pr.state, "bypass", "Bypass", "Plays the original sound."),
+      slots(*pr.state.getParameter("pattern"), slotItems(), 4, 4, 4, [&pr] { pr.aboutToSelect(); }),
       timeSmooth(pr.state, "timefade", "Time smooth",
                  "How long jumps take to blend. Short is tight, long is soft. Turn it up if you hear clicks."),
       lows(pr.state, "lows", "Keep lows",
@@ -20,7 +30,7 @@ ClutchEditor::ClutchEditor(ClutchProcessor &pr)
     add({&timeView, &volumeView, &timeSmooth, &lows, &amount, &volumeSmooth, &mix, &nudge});
     setUpTop();
     setUpTools();
-    add({&timeOn, &volumeOn, &bypass});
+    add({&timeOn, &volumeOn, &bypass, &slots});
     focus(timeView);
     open();
     tick();
@@ -175,6 +185,7 @@ void ClutchEditor::layout() {
     timeOn.setBounds(left, 112, wide, 30);
     timeLength.setBounds(left, 148, wide, 28);
     depth.setBounds(left, 182, wide, 28);
+    slots.setBounds(left, 252, wide, 60);
     volumeView.setBounds(curveX, 336, curveW, 148);
     volumeOn.setBounds(left, 336, wide, 30);
     volumeLength.setBounds(left, 372, wide, 28);
@@ -190,6 +201,9 @@ void ClutchEditor::draw(juce::Graphics &g) {
     g.setColour(col::text);
     g.setFont(Look::figures(25));
     g.drawText("Clutch", 18, 10, 106, 34, juce::Justification::left);
+    g.setColour(col::dim);
+    g.setFont(Look::text(theme::labelText));
+    g.drawText("Pattern", slots.getBounds().translated(0, -24).withHeight(20), juce::Justification::centred);
     // Only when something needs saying, such as a preset that would not open.
     g.setColour(col::dim);
     g.setFont(Look::text(13));
@@ -200,6 +214,11 @@ void ClutchEditor::tick() {
     volumeView.refresh();
     const auto s = p.pattern();
     presetBar.show(s.name, p.edited(), p.canUndo(), p.canRedo());
+    // Slots with something in them stand out from the empty ones.
+    for (int i = 0; i < Bank::size; ++i) {
+        const auto c = p.pattern(i).isFlat() ? col::rule : col::text;
+        slots.buttons[i]->setColour(juce::TextButton::textColourOffId, c);
+    }
     auto show = [](juce::ComboBox &b, double bars) {
         for (int i = 0; i < 5; ++i)
             if (lengths::bars[i] == bars && b.getSelectedId() != i + 1)

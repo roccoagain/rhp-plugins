@@ -10,6 +10,7 @@ public:
     void tick();
     CurveView &curveForTest(bool volume) { return volume ? volumeView : timeView; }
     Tools &toolsForTest() { return tools; }
+    ui::Choice &slotsForTest() { return slots; }
     void loadForTest(int preset) { load(preset); }
 
 private:
@@ -32,6 +33,7 @@ private:
                                 juce::TextButton{"Flip"}, juce::TextButton{"Repeat"}, juce::TextButton{"Clear"}};
     juce::ComboBox grid, timeLength, volumeLength, depth;
     ui::Switch timeOn, volumeOn, bypass;
+    ui::Choice slots;
     ui::Knob timeSmooth, lows, amount, volumeSmooth, mix, nudge;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ClutchEditor)
 };

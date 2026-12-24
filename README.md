@@ -10,7 +10,7 @@ Finds harsh, ringing frequencies and turns down only those, only while they happ
 
 ## Clutch
 
-Draw one curve to bend time and another to shape volume, looping in step with the song. Makes stutters, reverses, half-speed drops, scratches and gates.
+Draw one curve to bend time and another to shape volume, looping in step with the song. Makes stutters, reverses, half-speed drops, scratches and gates. Holds eight patterns, and you can automate which one plays.
 
 <img src="Screenshots/clutch.png" width="800" alt="Clutch: a time curve and a volume curve drawn over the waveform, with a row of knobs below">
 

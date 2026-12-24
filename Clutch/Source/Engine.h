@@ -11,7 +11,7 @@
 // BEFORE the jump, so a drum hit that lands on the jump keeps its full attack. Changes nobody can see coming (a new
 // preset, a seek, an edit while playing) fade just after instead.
 namespace clutch {
-constexpr int columns = 512;
+constexpr int columns = 512, slots = 8;
 
 struct CompiledPattern {
     Track time, volume;
@@ -148,7 +148,7 @@ public:
         first = firstSample = true;
         fade = {};
         head = {};
-        edge = false;
+        edge = leading = false;
         still = headLevel = 1;
         gainNow = 1;
         gainLeft = 0;
@@ -165,13 +165,17 @@ public:
         lowsMix.jump(0);
         clearView();
     }
-    // Call from the audio thread. Playing patterns may be replaced at any time.
-    void setPattern(const CompiledPattern &p) {
-        if (p.timeBars != pattern.timeBars || p.volumeBars != pattern.volumeBars)
-            clearView();
-        pattern = p;
-        changed = true;
-        timeHint = volumeHint = 0;
+    // Call these two from the audio thread. What is playing may be replaced or switched at any time.
+    void setPattern(int slot, const CompiledPattern &p) {
+        if (slot == playing)
+            replaced(p);
+        patterns[(size_t)slot] = p;
+    }
+    void play(int slot) {
+        if (slot == playing)
+            return;
+        replaced(patterns[(size_t)slot]);
+        playing = slot;
     }
 
     void process(float *const *io, int channels, int n, const Transport &t, const Settings &s) {
@@ -262,12 +266,16 @@ public:
             }
             if (event && !firstSample) {
                 const double expected = head.back + 1 - head.speed;
-                if (std::abs(a.back - expected) > 1.0) {
+                // A jump that was already fading in, or already should be, counts too: the position alone looks the
+                // same.
+                if (std::abs(a.back - expected) > 1.0 || towards > 0 || leading) {
                     startFade(fadeT, channels);
                     still = moving(a);
                     edge = false;
                 }
             }
+
+            leading = towards > 0;
 
             float out[2]{}, next[2]{};
             read(a, out, channels);
@@ -392,7 +400,13 @@ private:
         const double r = x - size * std::floor(x / size);
         return r >= size ? 0 : r;
     }
-    const CompiledPattern &cur() const { return pattern; }
+    const CompiledPattern &cur() const { return patterns[(size_t)playing]; }
+    void replaced(const CompiledPattern &by) {
+        if (by.timeBars != cur().timeBars || by.volumeBars != cur().volumeBars)
+            clearView();
+        changed = true;
+        timeHint = volumeHint = 0;
+    }
     double maxBack() const { return (double)(mask - 600); }
     // Standing still means silence, as on a record, not one sample held forever.
     static double moving(const Head &h) { return std::min(1.0, std::abs(h.speed) / 0.08); }
@@ -472,14 +486,15 @@ private:
     }
 
     const Sinc sinc;
-    CompiledPattern pattern;
+    std::array<CompiledPattern, slots> patterns;
+    int playing = 0;
     std::vector<float> ring[2];
     int64_t mask = 0, w = -1, validFrom = 0;
     double rate = 48000, stillRate = 0.01, pos = 0, loopSamples = 0, still = 1, headLevel = 1, gainNow = 1,
            gainRest = 0;
     int timeHint = 0, volumeHint = 0, gainLeft = 0, gainLength = 1, timeColumn = -1, volumeColumn = -1;
     bool wasPlaying = false, first = true, firstSample = true, changed = false, timeWasOn = true, volumeWasOn = true,
-         edge = false;
+         edge = false, leading = false; // leading: the next jump is fading in
     Head head;
     Fade fade;
     std::array<float, 2> lastOut{}, lastHead{};

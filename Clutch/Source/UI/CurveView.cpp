@@ -29,10 +29,11 @@ juce::Rectangle<float> CurveView::plot() const {
 }
 
 void CurveView::refresh() {
-    if (const int r = p.revision; r != revision) {
+    // A drag finishes on the pattern it started on, even if the DAW picks another one meanwhile.
+    if (const int r = p.revision, n = p.slot(); !dragging && (r != revision || n != slot)) {
         revision = r;
-        if (!dragging)
-            pattern = p.pattern();
+        slot = n;
+        pattern = p.pattern(n);
         hover = {};
     }
     repaint();
@@ -43,7 +44,7 @@ void CurveView::change() {
         saved = true;
     }
     pattern.edited = true;
-    p.setPattern(pattern);
+    p.setPattern(pattern, slot);
     revision = p.revision;
     repaint();
 }
@@ -190,6 +191,7 @@ void CurveView::mouseExit(const juce::MouseEvent &) {
 
 // Drawing on it
 void CurveView::mouseDown(const juce::MouseEvent &e) {
+    refresh();
     if (onFocus)
         onFocus();
     saved = moved = false;
@@ -337,9 +339,10 @@ void CurveView::showMenu(Hit h, juce::Point<float> pos) {
     const auto &pts = curve().points;
     const int i = h.what == Over::Line ? h.index : h.what == Over::Nothing ? curve().segmentAt(fromX(pos.x)) : -1;
     auto safe = juce::Component::SafePointer<CurveView>(this);
-    auto edit = [safe](std::function<void(Curve &)> f) {
-        return [safe, f] {
-            if (safe) {
+    // The DAW can pick another pattern while the menu is open, and then the choice is no longer about this one.
+    auto edit = [safe, n = slot](std::function<void(Curve &)> f) {
+        return [safe, n, f] {
+            if (safe && safe->slot == n) {
                 safe->saved = false;
                 f(safe->curve());
                 safe->change();
@@ -355,8 +358,8 @@ void CurveView::showMenu(Hit h, juce::Point<float> pos) {
         if (!volume) {
             m.addSectionHeader("Speed of this part");
             auto speed = [&](juce::PopupMenu &menu, const juce::String &name, double s) {
-                menu.addItem(name, [safe, i, s] {
-                    if (safe && i + 1 < (int)safe->curve().points.size())
+                menu.addItem(name, [safe, n = slot, i, s] {
+                    if (safe && safe->slot == n && i + 1 < (int)safe->curve().points.size())
                         safe->setSpeed(i, s);
                 });
             };

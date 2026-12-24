@@ -9,6 +9,7 @@ struct Pattern {
     Curve time = Curve::flat(0), volume = Curve::flat(1);
     bool edited = false;
 
+    bool isFlat() const { return time.isFlatAt(0) && volume.isFlatAt(1); } // leaves the sound alone
     bool operator==(const Pattern &o) const {
         return name == o.name && timeBars == o.timeBars && volumeBars == o.volumeBars && time == o.time &&
                volume == o.volume && edited == o.edited;
@@ -23,6 +24,17 @@ struct Pattern {
     }
     juce::ValueTree save() const;
     static Pattern load(const juce::ValueTree &);
+};
+
+// One Clutch holds several patterns, and the "pattern" parameter picks the one that plays.
+struct Bank {
+    static constexpr int size = clutch::slots;
+    std::array<Pattern, size> patterns;
+    bool operator==(const Bank &o) const { return patterns == o.patterns; }
+
+    // The first pattern is always written, without a number: it is the one that versions before 0.2 had.
+    void save(juce::ValueTree &) const;
+    static Bank load(const juce::ValueTree &);
 };
 
 namespace lengths {

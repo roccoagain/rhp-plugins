@@ -422,6 +422,146 @@ static void position() {
     }
 }
 
+static void slots() {
+    section("Eight patterns");
+    auto fill = [](ClutchProcessor &p) {
+        p.setPattern(preset("Stutter 1/16"), 0);
+        p.setPattern(preset("Half-Time 1 Bar"), 1);
+        p.setPattern(preset("Glitch Bar A"), 7);
+    };
+    auto pick = [](Rig &r, int slot) { r.set("pattern", (float)slot); };
+    {
+        const auto song = beat(8);
+        const int half = song.getNumSamples() / 2, settled = half + 4800;
+        auto switched = song, alone = song;
+        Rig r, q;
+        fill(r.p);
+        q.use(preset("Glitch Bar A"));
+        q.run(alone, 500);
+        r.run(switched, 0, half, 500);
+        pick(r, 7);
+        r.run(switched, half, song.getNumSamples() - half, 500);
+        double most = 0;
+        for (int i = settled; i < song.getNumSamples(); ++i)
+            most = std::max(most, (double)std::abs(switched.getSample(0, i) - alone.getSample(0, i)));
+        check(most < 1e-4,
+              "after a switch it sounds as if that pattern had always played (" + juce::String(most, 6) + ")");
+    }
+    {
+        const auto song = beat(4);
+        auto b = song;
+        Rig r;
+        fill(r.p);
+        pick(r, 3);
+        r.run(b);
+        check(difference(song, b) == 0, "an empty pattern is bit-identical to the input");
+    }
+    {
+        auto b = tone(60, 16);
+        Rig r;
+        const char *names[]{"Stutter 1/16",     "Half-Time 1 Bar", "Octave Up",    "Reverse Last Beat",
+                            "Scribble Scratch", "Seasick Tape",    "Glitch Bar A", "Flat"};
+        double speed = 1;
+        for (int i = 0; i < 7; ++i) {
+            r.p.setPattern(preset(names[i]), i);
+            speed = std::max(speed, fastest(preset(names[i])));
+        }
+        juce::Random random(3);
+        for (int i = 0; i + 256 <= b.getNumSamples(); i += 256) {
+            // Mostly now and then, sometimes several times within one fade.
+            if (random.nextInt(i % 96000 < 9600 ? 2 : 30) == 0)
+                pick(r, random.nextInt(8));
+            r.run(b, i, 256, 256);
+        }
+        const double step = biggestStep(b), limit = stepLimit(60, speed);
+        check(step < limit, "switching while it plays does not click (biggest step " + juce::String(step, 4) +
+                                ", limit " + juce::String(limit, 4) + ")");
+    }
+    {
+        Rig r;
+        fill(r.p);
+        pick(r, 6);
+        const auto old = Saved<ClutchProcessor>::folder().getChildFile("0.1.1 preset.state");
+        juce::MemoryBlock state;
+        old.loadFileAsData(state);
+        r.p.setStateInformation(state.getData(), (int)state.getSize());
+        bool ok = r.p.slot() == 0 && r.p.pattern(0).name == "Broken CD";
+        for (int i = 1; i < Bank::size; ++i)
+            ok &= r.p.pattern(i) == Pattern();
+        check(ok, "an older project opens on pattern 1, and the others are empty");
+    }
+    {
+        // Versions before 0.2 read the first PATTERN they find.
+        struct Peek : ClutchProcessor {
+            using ClutchProcessor::saveMore;
+        } p;
+        fill(p);
+        p.select(7);
+        juce::ValueTree t("DEADTIME");
+        p.saveMore(t);
+        check(t.getNumChildren() == 3 && t.getChildWithName("PATTERN")["name"] == "Stutter 1/16",
+              "only used patterns are saved, the first one first");
+    }
+    Rig r;
+    std::unique_ptr<juce::AudioProcessorEditor> base(r.p.createEditor());
+    auto &ed = dynamic_cast<ClutchEditor &>(*base);
+    auto &t = ed.curveForTest(false);
+    auto &buttons = ed.slotsForTest().buttons;
+    ed.tick();
+    click(t, t.at(0.5, 0.5));
+    buttons[1]->onClick();
+    ed.tick();
+    check(r.p.slot() == 1 && r.p.pattern() == Pattern() && r.p.pattern(0).time.points.size() == 3,
+          "a button picks its pattern and leaves the others alone");
+    click(t, t.at(0.25, 0.5));
+    check(r.p.pattern(1).time.points.size() == 3 && r.p.pattern(0).time.points[1].x == 0.5,
+          "drawing changes the picked pattern only");
+    buttons[0]->onClick();
+    r.p.undo();
+    check(r.p.slot() == 1 && r.p.pattern(1) == Pattern(), "undo shows the pattern it changed");
+    r.p.redo();
+    pick(r, 4); // as the DAW's automation does
+    r.p.undo();
+    check(r.p.slot() == 4 && r.p.pattern(1) == Pattern(), "but it does not fight automation");
+    {
+        const auto file = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/Slots.clutch");
+        Rig a, b;
+        a.use(preset("Boomerang"));
+        a.set("mix", 30);
+        a.p.savePreset(file);
+        pick(b, 5);
+        bool ok =
+            b.p.loadPreset(file) && b.p.slot() == 5 && b.p.pattern(5).name == "Slots" && b.p.pattern(0) == Pattern();
+        check(ok && std::abs(b.p.value("mix") - 30) < 0.6, "a preset goes into the picked pattern, and does not pick");
+        pick(b, 2);
+        b.p.loadPreset(preset("Broken CD"));
+        check(std::abs(b.p.value("mix") - 30) < 0.6, "filling another pattern leaves the knobs of the first alone");
+        juce::MemoryBlock state;
+        b.p.getStateInformation(state);
+        Rig c;
+        c.p.setStateInformation(state.getData(), (int)state.getSize());
+        pick(c, 5);
+        ok = !c.p.edited();
+        c.p.loadPreset(preset("Broken CD"));
+        check(ok && std::abs(c.p.value("mix") - 100) < 0.6, "replacing the preset itself gives them back");
+        file.deleteFile();
+    }
+    pick(r, 0);
+    ed.tick();
+    {
+        const auto a = t.at(0.5, 0.5), b = t.at(0.5, 0.8);
+        t.mouseDown(mouse(t, a, a));
+        t.mouseDrag(mouse(t, a.translated(0, 10), a));
+        pick(r, 2);
+        ed.tick();
+        t.mouseDrag(mouse(t, b, a));
+        t.mouseUp(mouse(t, b, a));
+        ed.tick();
+        check(r.p.pattern(2) == Pattern() && std::abs(r.p.pattern(0).time.points[1].y - 0.8) < 0.05,
+              "a drag finishes on the pattern it started on");
+    }
+}
+
 static void presetChecks() {
     std::cout << "Presets\n";
     const auto &all = presets::all();
@@ -767,6 +907,12 @@ static Saved<ClutchProcessor> savedProjects() {
         drawn.volumeBars = 0.5;
         p.setPattern(drawn);
     };
+    s.examples["patterns"] = [](P &p) {
+        p.setPattern(preset("Stutter 1/16"), 0);
+        p.setPattern(preset("Seasick Tape"), 3);
+        p.setPattern(preset("Glitch Bar A"), 7);
+        p.select(3);
+    };
     s.examples["own preset"] = [](P &p) {
         const auto f = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/Own.clutch");
         p.setPattern(preset("Boomerang"));
@@ -778,9 +924,14 @@ static Saved<ClutchProcessor> savedProjects() {
     s.examples["preset"] = [](P &p) { p.setPattern(preset("Broken CD")); };
     s.more = [](P &p) {
         juce::StringArray lines;
-        const auto t = p.pattern().save();
-        for (int i = 0; i < t.getNumProperties(); ++i)
-            lines.add("pattern." + t.getPropertyName(i) + " " + t.getProperty(t.getPropertyName(i)).toString());
+        auto add = [&](const juce::String &name, const Pattern &q) {
+            const auto t = q.save();
+            for (int i = 0; i < t.getNumProperties(); ++i)
+                lines.add(name + "." + t.getPropertyName(i) + " " + t.getProperty(t.getPropertyName(i)).toString());
+        };
+        add("pattern", p.pattern());
+        for (int i = 0; i < Bank::size; ++i)
+            add("pattern" + juce::String(i + 1), p.pattern(i));
         lines.add("edited " + juce::String((int)p.edited()));
         return lines;
     };
@@ -798,6 +949,8 @@ int main(int argc, char **argv) {
         const juce::String name = argc > 3 ? argv[3] : "Glitch Bar A";
         Rig r(fs, 140);
         r.use(preset(name));
+        r.p.setPattern(preset("Stutter 1/16"), 1);
+        r.p.setPattern(preset("Half-Time 1 Bar"), 2);
         std::unique_ptr<juce::AudioProcessorEditor> ed(r.p.createEditor());
         auto b = beat(12.2, 140);
         r.run(b, 400);
@@ -809,8 +962,9 @@ int main(int argc, char **argv) {
     }
     if (argc > 2)
         share = Share::parse(argv[2]);
-    for (auto [n, f] : {std::pair{"curves", curves},
+    for (auto [n, f] : {std::pair{"curves", &curves},
                         {"engine", engine},
+                        {"slots", slots},
                         {"position", position},
                         {"presets", presetChecks},
                         {"sound", presetSound},

@@ -105,7 +105,7 @@ private:
     Tools &tools;
     const bool volume;
     Pattern pattern;
-    int revision = -1, wantedDepth = 1;
+    int revision = -1, slot = 0, wantedDepth = 1; // slot: which pattern this is a copy of
     Hit hover, drag;
     bool dragging = false, saved = false, moved = false, justAdded = false;
     Curve before;

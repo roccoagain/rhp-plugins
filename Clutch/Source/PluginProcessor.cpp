@@ -15,6 +15,10 @@ static rhp::Params params() {
     l.add("mix", "Mix", {0, 100, 1}, 100, percent);
     l.add("nudge", "Nudge", {-50, 50, 0.1f}, 0, [](float v) { return rhp::text::withSign(v, 1, " ms"); });
     l.onOff("bypass", "Bypass", false);
+    juce::StringArray slots;
+    for (int i = 1; i <= Bank::size; ++i)
+        slots.add(String(i));
+    l.choice("pattern", "Pattern", slots, 0);
     return l;
 }
 
@@ -29,8 +33,14 @@ ClutchProcessor::ClutchProcessor() : WithUndo("Clutch", "DEADTIME", params()) {
     pMix = raw("mix");
     pNudge = raw("nudge");
     pBypass = raw("bypass");
-    store({});
+    pPattern = raw("pattern");
+    // Undo must never move it: that would take the choice away from the DAW's automation.
+    notUndone.add("pattern");
+    state.addParameterListener("pattern", this);
+    for (int i = 0; i < Bank::size; ++i)
+        post({}, i);
 }
+ClutchProcessor::~ClutchProcessor() { state.removeParameterListener("pattern", this); }
 void ClutchProcessor::prepareToPlay(double rate, int) { engine.prepare(rate); }
 void ClutchProcessor::reset() { engine.reset(); }
 
@@ -38,9 +48,12 @@ void ClutchProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     juce::ScopedNoDenormals noDenormals;
     if (waiting.load(std::memory_order_acquire))
         if (const juce::SpinLock::ScopedTryLockType l(mailLock); l.isLocked()) {
-            engine.setPattern(mail);
+            for (int i = 0; i < Bank::size; ++i)
+                if (std::exchange(inMail[(size_t)i], false))
+                    engine.setPattern(i, mail[(size_t)i]);
             waiting = false;
         }
+    engine.play(slot());
 
     clutch::Transport t;
     if (auto *head = getPlayHead())
@@ -66,71 +79,105 @@ void ClutchProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
                    buffer.getNumSamples(), t, s);
 }
 
-// The pattern
-Pattern ClutchProcessor::pattern() const {
-    const juce::ScopedLock l(lock);
-    return current;
+// The patterns
+void ClutchProcessor::select(int n) {
+    if (n == slot())
+        return;
+    aboutToSelect();
+    set("pattern", (float)n);
 }
-bool ClutchProcessor::store(const Pattern &p) {
+Pattern ClutchProcessor::pattern(int n) const {
+    const juce::ScopedLock l(lock);
+    return current.bank.patterns[(size_t)n];
+}
+void ClutchProcessor::post(const Pattern &p, int n) {
+    const auto c = p.compiled();
+    const juce::SpinLock::ScopedLockType l(mailLock);
+    mail[(size_t)n] = c;
+    inMail[(size_t)n] = true;
+    waiting.store(true, std::memory_order_release);
+}
+bool ClutchProcessor::store(const Pattern &p, int n) {
     {
         const juce::ScopedLock l(lock);
-        if (current == p && revision > 0)
+        auto &old = current.bank.patterns[(size_t)n];
+        if (old == p)
             return false;
-        current = p;
+        old = p;
     }
-    const auto c = p.compiled();
-    {
-        const juce::SpinLock::ScopedLockType l(mailLock);
-        mail = c;
-        waiting.store(true, std::memory_order_release);
-    }
+    post(p, n);
     ++revision;
     return true;
 }
-void ClutchProcessor::setPattern(const Pattern &p) {
-    if (store(p))
+void ClutchProcessor::setPattern(const Pattern &p, int n) {
+    if (store(p, n))
         updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
 } // so the DAW knows there is something to save
+ClutchDocument ClutchProcessor::document() const {
+    const juce::ScopedLock l(lock);
+    return current;
+}
+void ClutchProcessor::setDocument(const ClutchDocument &d) {
+    const auto was = document().bank.patterns;
+    const auto &now = d.bank.patterns;
+    setLoans(d.loans, d.borrower);
+    int other = -1;
+    for (int i = 0; i < Bank::size; ++i) {
+        if (!(now[(size_t)i] == was[(size_t)i]))
+            other = i;
+        setPattern(now[(size_t)i], i);
+    }
+    // Show what undo changed, unless the DAW is the one choosing.
+    if (const int n = slot(); other >= 0 && now[(size_t)n] == was[(size_t)n] && !automated)
+        select(other);
+}
 // Saving
 void ClutchProcessor::saveMore(juce::ValueTree &t) {
-    t.removeChild(t.getChildWithName("PATTERN"), nullptr);
-    t.appendChild(pattern().save(), nullptr);
-    t.setProperty("yours", currentLoans().text(), nullptr);
+    const auto d = document();
+    d.bank.save(t);
+    t.setProperty("yours", d.loans.text(), nullptr);
+    t.setProperty("borrower", d.borrower + 1, nullptr);
 }
 void ClutchProcessor::loadMore(juce::ValueTree &t, int) {
-    setLoans(rhp::Loans::read(t["yours"].toString()));
+    setLoans(rhp::Loans::read(t["yours"].toString()), (int)t.getProperty("borrower", 1) - 1);
     t.removeProperty("yours", nullptr);
-    if (const auto p = t.getChildWithName("PATTERN"); p.isValid()) {
-        store(Pattern::load(p));
-        t.removeChild(p, nullptr);
-    }
+    t.removeProperty("borrower", nullptr);
+    if (!t.getChildWithName("PATTERN").isValid())
+        return;
+    const auto b = Bank::load(t);
+    for (int i = 0; i < Bank::size; ++i)
+        store(b.patterns[(size_t)i], i);
+    while (t.getChildWithName("PATTERN").isValid())
+        t.removeChild(t.getChildWithName("PATTERN"), nullptr);
+}
+void ClutchProcessor::setStateInformation(const void *data, int size) {
+    WithUndo::setStateInformation(data, size);
+    automated = false;
 }
 juce::File ClutchProcessor::presetDir() {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
         .getChildFile("Application Support/Clutch/Presets");
 }
-rhp::Loans ClutchProcessor::currentLoans() const {
+void ClutchProcessor::setLoans(const rhp::Loans &loans, int borrower) {
     const juce::ScopedLock l(lock);
-    return loans;
-}
-void ClutchProcessor::setLoans(const rhp::Loans &now) {
-    const juce::ScopedLock l(lock);
-    loans = now;
+    current.loans = loans;
+    current.borrower = borrower;
 }
 template <class F> void ClutchProcessor::forEachInPreset(F f) const {
     // What presets never store or change.
-    static const juce::StringArray skipped{"bypass"};
+    static const juce::StringArray skipped{"bypass", "pattern"};
     for (auto *q : getParameters())
         if (auto *r = dynamic_cast<juce::RangedAudioParameter *>(q); r && !skipped.contains(r->getParameterID()))
             f(*r);
 }
 bool ClutchProcessor::savePreset(const juce::File &f) {
     f.getParentDirectory().createDirectory();
-    auto p = pattern();
+    const int n = slot();
+    auto p = pattern(n);
     p.name = f.getFileNameWithoutExtension();
     p.note = rhp::savedByUser;
     p.edited = false;
-    auto now = currentLoans();
+    auto now = document().loans;
     juce::ValueTree knobs("KNOBS");
     forEachInPreset([&](auto &r) {
         knobs.setProperty(r.getParameterID(), r.convertFrom0to1(r.getValue()), nullptr);
@@ -141,19 +188,21 @@ bool ClutchProcessor::savePreset(const juce::File &f) {
     const auto x = t.createXml();
     if (!x || !x->writeTo(f))
         return false;
-    setLoans(now);
-    setPattern(p);
+    setLoans(now, n);
+    setPattern(p, n);
     return true;
 }
-template <class F> void ClutchProcessor::load(const Pattern &p, F valueOf) {
+template <class F> void ClutchProcessor::load(const Pattern &p, bool hasKnobs, F valueOf) {
     checkpoint();
-    auto now = currentLoans();
-    forEachInPreset([&](auto &r) { now.apply(r, valueOf(r)); });
-    setLoans(now);
-    setPattern(p);
+    const int n = slot();
+    if (auto d = document(); hasKnobs || d.borrower == n) {
+        forEachInPreset([&](auto &r) { d.loans.apply(r, valueOf(r)); });
+        setLoans(d.loans, n);
+    }
+    setPattern(p, n);
 }
 void ClutchProcessor::loadPreset(const Pattern &p) {
-    load(p, [](auto &) { return std::optional<float>(); });
+    load(p, false, [](auto &) { return std::optional<float>(); });
 }
 bool ClutchProcessor::loadPreset(const juce::File &f) {
     const auto x = juce::parseXML(f);
@@ -168,7 +217,7 @@ bool ClutchProcessor::loadPreset(const juce::File &f) {
     p.note = rhp::savedByUser;
     p.edited = false;
     const auto knobs = t.getChildWithName("KNOBS");
-    load(p, [&](auto &r) {
+    load(p, knobs.isValid(), [&](auto &r) {
         const auto *v = knobs.getPropertyPointer(r.getParameterID());
         const float value = v != nullptr ? v->toString().getFloatValue() : NAN;
         return std::isfinite(value) ? std::optional(r.convertTo0to1(value)) : std::nullopt;
@@ -176,11 +225,12 @@ bool ClutchProcessor::loadPreset(const juce::File &f) {
     return true;
 }
 bool ClutchProcessor::edited() const {
-    const auto p = pattern();
+    const int n = slot();
+    const auto d = document();
+    const auto &p = d.bank.patterns[(size_t)n];
     bool same = !p.edited;
-    if (p.note == rhp::savedByUser) {
-        const auto now = currentLoans();
-        forEachInPreset([&](auto &r) { same &= now.untouched(r); });
+    if (p.note == rhp::savedByUser && d.borrower == n) {
+        forEachInPreset([&](auto &r) { same &= d.loans.untouched(r); });
     }
     return !same;
 }
