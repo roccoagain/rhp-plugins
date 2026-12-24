@@ -28,30 +28,23 @@ Shows a track's loudness, true peak, key and BPM without touching the sound. Key
 
 ## Building and installing
 
-You need a Mac with Apple Silicon on macOS 26 or later (Flint alone runs on macOS 12 or later), [Xcode](https://developer.apple.com/xcode/), and CMake and Ninja from [Homebrew](https://brew.sh):
+You need a Mac with Apple Silicon on macOS 26 or later (Flint alone runs on macOS 12 or later), [Xcode](https://developer.apple.com/xcode/) and [Homebrew](https://brew.sh).
+
+Set up once. This also installs CMake and Ninja if they are missing:
 
 ```bash
-brew install cmake ninja
+git clone https://github.com/roccoagain/rhp-plugins.git ~/rhp-plugins && ~/rhp-plugins/rhp setup
 ```
 
-Get the code, including JUCE:
+If you already have the code, run `./rhp setup` in its folder instead.
+
+Then, from any folder, get the latest version and install every plugin:
 
 ```bash
-git clone --recurse-submodules https://github.com/roccoagain/rhp-plugins.git
-cd rhp-plugins
+rhp update
 ```
 
-Build and install every plugin:
-
-```bash
-Common/scripts/install_all.sh
-```
-
-Or only one:
-
-```bash
-Damper/install.sh
-```
+To install only one, without updating, run its own script from the code's folder, such as `Damper/install.sh`. The first time, run `git submodule update --init` before it to get JUCE.
 
 They install for your user only, as Audio Units in `~/Library/Audio/Plug-Ins/Components` (Flint also as a VST3). Restart your DAW and look under Right Half-Plane. If one doesn't show up, rescan plugins in your DAW's settings.
 

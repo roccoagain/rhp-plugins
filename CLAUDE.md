@@ -18,6 +18,8 @@ Run these from the plugin's folder:
 
 `Common/scripts/` has the same for every plugin at once: `test_all.sh`, `preview_all.sh` (into `Common/Previews/`), `install_all.sh`.
 
+`rhp update` is the user's own command, from any folder: it switches the clone to `main`, pulls, and runs `install_all.sh`. `./rhp setup` links it once per Mac.
+
 1. Before a big change, make sure the current state is committed.
 2. After any change to sound or window, run the tests. After a change in `Common/`, run `test_all.sh`.
 3. After a change to a window, look at the picture yourself, then show it to the user in the chat before committing or installing. Don't open it in Preview: that interrupts them. Don't ask them to check layout in a DAW.
