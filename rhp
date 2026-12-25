@@ -9,7 +9,7 @@ has() { command -v "$1" > /dev/null; }
 
 check_mac() {
     [ "$(uname -sm)" = "Darwin arm64" ] || stop "The plugins need a Mac with Apple Silicon."
-    [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 ] || stop "The plugins need macOS 26 or later. Flint alone works on older ones: $ROOT/Flint/install.sh"
+    [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 ] || stop "The plugins need macOS 26 or later."
     xcrun --sdk macosx --show-sdk-path > /dev/null 2>&1 || stop "Xcode is missing. Install it from the App Store, open it once, then try again."
 }
 

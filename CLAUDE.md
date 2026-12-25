@@ -1,6 +1,6 @@
 # Plugins
 
-Audio plugins by Right Half-Plane, the user's company, built with JUCE. One folder each: `Clutch/` (time and volume curves), `Damper/` (resonance suppressor), `Flint/` (transient shaper), `Telemetry/` (loudness, key and BPM). A plugin's own CLAUDE.md adds to this one.
+Audio plugins by Right Half-Plane, the user's company, built with JUCE. One folder each: `Clutch/` (time and volume curves), `Damper/` (resonance suppressor), `Telemetry/` (loudness, key and BPM). A plugin's own CLAUDE.md adds to this one.
 
 - Everything shared is in `Common/`. Look there before writing a host, signal, meter, control or colour. If two plugins could use something, it belongs there.
 - `JUCE/` is a submodule pinned to a release. Never edit it. After cloning, run `git submodule update --init`.
@@ -34,7 +34,7 @@ Run these from the plugin's folder:
 **Files:** pictures go in `Previews/`, renders in `Renders/`, scratch in `build/tmp/`, all inside the plugin's folder and ignored by git. `Screenshots/` is for the README and is committed: when a window changes, copy its new picture there. `Backup/` holds copies from before git: don't add to it.
 
 ## How the user likes a window
-Settled with them in December 2026. All four plugins follow it. Copy `Damper/Source/PluginEditor.cpp` for a window with knobs and presets, Telemetry's for a display.
+Settled with them in December 2026. Every plugin follows it. Copy `Damper/Source/PluginEditor.cpp` for a window with knobs and presets, Telemetry's for a display.
 
 **No explaining**
 - The window should be clear by itself: no hint lines, help line, section titles, preset descriptions or small extra readouts. The user has had to repeat this one: never add or reword such text, and take it out if you find it.
@@ -72,7 +72,7 @@ This is only the map: the headers are short and commented, so read one before us
 - `Basic`: saves nothing (Telemetry).
 - `Processor`: parameters, plus `saveMore` / `loadMore` for anything else.
 - `WithUndo<Document>`: undo over the parameters and one more thing, such as a drawn curve (Clutch).
-- `PresetProcessor`: presets that are parameter values (Damper, Flint). `rhp::connect` in `PresetMenu.h` sets up the preset strip.
+- `PresetProcessor`: presets that are parameter values (Damper). `rhp::connect` in `PresetMenu.h` sets up the preset strip.
 
 Controls make undo steps by themselves. In code, hold `const auto both = p.step();` while setting several parameters, and call `checkpoint()` before changing the document.
 
