@@ -9,6 +9,9 @@
 //   WithUndo         and undo, over the parameters and one more thing of your own (a drawn curve)
 //   PresetProcessor  and presets that are a set of parameter values
 namespace rhp {
+// Where the user's own presets for a plugin are kept.
+juce::File presetFolder(const juce::String &plugin);
+
 class Basic : public juce::AudioProcessor {
 public:
     // Stereo or mono in and out, and a sidechain input if asked for.

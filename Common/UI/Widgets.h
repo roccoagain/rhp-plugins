@@ -13,6 +13,12 @@ inline void help(juce::Component &c, const juce::String &text) {
 }
 
 namespace ui {
+// The key that juce::ModifierKeys::isCommandDown() means, as it is written on the keyboard.
+#if JUCE_MAC
+constexpr const char *commandKey = "Cmd";
+#else
+constexpr const char *commandKey = "Ctrl";
+#endif
 using State = juce::AudioProcessorValueTreeState;
 using Param = juce::RangedAudioParameter;
 juce::String helpUnderMouse(const juce::Component &root); // the help text of whatever inside root the mouse is over

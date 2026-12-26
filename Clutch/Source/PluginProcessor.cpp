@@ -154,10 +154,7 @@ void ClutchProcessor::setStateInformation(const void *data, int size) {
     WithUndo::setStateInformation(data, size);
     automated = false;
 }
-juce::File ClutchProcessor::presetDir() {
-    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-        .getChildFile("Application Support/Clutch/Presets");
-}
+juce::File ClutchProcessor::presetDir() { return rhp::presetFolder("Clutch"); }
 void ClutchProcessor::setLoans(const rhp::Loans &loans, int borrower) {
     const juce::ScopedLock l(lock);
     current.loans = loans;

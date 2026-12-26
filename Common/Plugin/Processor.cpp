@@ -1,6 +1,16 @@
 #include "Processor.h"
 
 namespace rhp {
+juce::File presetFolder(const juce::String &plugin) {
+#if JUCE_MAC
+    const juce::String inside = "Application Support/";
+#else
+    const juce::String inside = "Right Half-Plane/";
+#endif
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+        .getChildFile(inside + plugin + "/Presets");
+}
+
 juce::AudioProcessor::BusesProperties Basic::buses(bool sidechain) {
     const auto stereo = juce::AudioChannelSet::stereo();
     auto b = BusesProperties().withInput("Input", stereo, true).withOutput("Output", stereo, true);
@@ -141,10 +151,7 @@ int PresetProcessor::factoryIndex() const {
             return i;
     return -1;
 }
-juce::File PresetProcessor::presetDir() const {
-    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-        .getChildFile("Application Support/" + getName() + "/Presets");
-}
+juce::File PresetProcessor::presetDir() const { return presetFolder(getName()); }
 bool PresetProcessor::savePreset(const juce::File &f) {
     f.getParentDirectory().createDirectory();
     juce::XmlElement x(presetTag);

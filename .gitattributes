@@ -1,0 +1,4 @@
+# Git for Windows would otherwise change the line endings, and bash can't run the scripts then.
+*.sh text eol=lf
+rhp text eol=lf
+*.state binary

@@ -169,7 +169,8 @@ void CurveView::describe(Hit h) {
     else if (tools.mode == Tools::Select)
         s = "Drag across a part, then use Copy, Paste, Mirror, Flip, Repeat or Clear above.";
     else if (h.what == Over::Dot)
-        s = "Drag to move. Double-click to delete. Hold Cmd to ignore the grid, Shift to move only up and down.";
+        s = juce::String("Drag to move. Double-click to delete. Hold ") + ui::commandKey +
+            " to ignore the grid, Shift to move only up and down.";
     else if (h.what == Over::Jump)
         s = "A jump. Drag it left or right.";
     else if (h.what == Over::Line) {
