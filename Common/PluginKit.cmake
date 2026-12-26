@@ -1,9 +1,9 @@
 # Everything a plugin's build shares. A plugin's CMakeLists.txt is:
 #   cmake_minimum_required(VERSION 3.22)
 #   include(../Common/PluginKit.cmake)      # before project(): it sets the oldest macOS the plugin runs on
-#   project(MYPLUGIN VERSION 0.1.0 LANGUAGES C CXX OBJCXX OBJC)
+#   project(MYPLUGIN VERSION 0.1.0 LANGUAGES ${PLUGIN_LANGUAGES})
 #   rhp_plugin(MyPlugin NAME "My Plugin" CODE Abcd SOURCES Source/PluginProcessor.cpp Source/PluginEditor.cpp)
-# Optional: MAKER (manufacturer code, for plugins from before Rhpl), FORMATS (default AU), and OPTIONS: anything else
+# Optional: MAKER (manufacturer code, for plugins from before Rhpl), FORMATS (default AU, and VST3 on Windows), and OPTIONS: anything else
 # juce_add_plugin takes. For another macOS version, set PLUGIN_MACOS before the include.
 # MAKER and CODE never change: saved projects find the plugin by them.
 #
@@ -17,6 +17,13 @@ if(NOT PLUGIN_MACOS)
 endif()
 # FORCE: project() stores a value of its own, which would win over this one in build folders that already exist.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "${PLUGIN_MACOS}" CACHE STRING "" FORCE)
+if(WIN32)
+    set(PLUGIN_LANGUAGES C CXX)
+    # Puts Microsoft's runtime inside the plugin, so nobody has to install it.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+else()
+    set(PLUGIN_LANGUAGES C CXX OBJCXX OBJC)
+endif()
 
 function(rhp_plugin target)
     cmake_parse_arguments(P "" "NAME;CODE;MAKER" "SOURCES;FORMATS;OPTIONS" ${ARGN})
@@ -24,7 +31,11 @@ function(rhp_plugin target)
         set(P_MAKER Rhpl)
     endif()
     if(NOT P_FORMATS)
-        set(P_FORMATS AU)
+        if(WIN32)
+            set(P_FORMATS VST3)
+        else()
+            set(P_FORMATS AU)
+        endif()
     endif()
     if(NOT "AU_MAIN_TYPE" IN_LIST P_OPTIONS)
         list(APPEND P_OPTIONS AU_MAIN_TYPE kAudioUnitType_Effect)
@@ -55,10 +66,12 @@ function(rhp_plugin target)
 
     # Linked last, so it wins: exact comparisons are meant.
     add_library(${target}Warnings INTERFACE)
-    target_compile_options(${target}Warnings INTERFACE -Wno-float-equal -Wno-implicit-int-float-conversion)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        target_compile_options(${target}Warnings INTERFACE -Wno-float-equal -Wno-implicit-int-float-conversion)
+    endif()
     # No link-time optimisation: the plugins do not need it and builds stay quick.
     target_link_libraries(${target}
-        PRIVATE ${target}UIFonts juce::juce_audio_utils juce::juce_dsp "-framework Accelerate"
+        PRIVATE ${target}UIFonts juce::juce_audio_utils juce::juce_dsp "$<$<PLATFORM_ID:Darwin>:-framework Accelerate>"
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags ${target}Warnings)
 
     foreach(app ${target}Tests ${target}Render)

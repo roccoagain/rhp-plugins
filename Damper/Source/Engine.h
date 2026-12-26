@@ -1,8 +1,8 @@
 #pragma once
 #include "Bands.h"
 #include "Match.h"
-#include <Accelerate/Accelerate.h>
 #include <Fast.h>
+#include <Fir.h>
 #include <atomic>
 #include <juce_dsp/juce_dsp.h>
 #include <memory>
@@ -253,14 +253,14 @@ private:
         quietFor = sound ? 0 : quietFor + n;
         for (int c = 0; c < chans; ++c) {
             if (s.live) { // Zero-latency filtering, gliding from the last filter to the new one over a hop.
-                const float *x = main[(size_t)c].data() + N + pos - (taps - 1);
+                const float *x = main[(size_t)c].data() + N + pos;
                 float *w = wet[(size_t)c];
                 float *fresh = work.data();
                 auto filter = [&](const std::vector<float> &h, bool flat, float *to) {
                     if (flat)
-                        std::copy_n(x + taps - 1, n, to);
+                        std::copy_n(x, n, to);
                     else
-                        vDSP_conv(x, 1, h.data() + taps - 1, -1, to, 1, (vDSP_Length)n, (vDSP_Length)taps);
+                        dsp::fir(x, h.data(), taps, to, n);
                 };
                 filter(firOld[(size_t)c], flatOld[(size_t)c], w);
                 if (flatOld[(size_t)c] && flatNew[(size_t)c])

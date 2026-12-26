@@ -1,0 +1,125 @@
+# Builds and tests the plugins on Windows, then makes the installer and tries it.
+# The installer is under Artifacts on the run's page. Pushing a tag such as v1.0.0 also puts it on a draft release.
+name: Windows
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PLUGINVAL: https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip
+
+jobs:
+  build:
+    name: ${{ matrix.plugin }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [Clutch, Damper, Telemetry]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      # Clang, as on the Mac, so both get the same warnings and equally quick loops. It comes with Visual Studio.
+      - name: Set up the compiler
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          cmd /c "call `"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | Where-Object { $_ -match '^(INCLUDE|LIB|LIBPATH|PATH)=' } | Add-Content $env:GITHUB_ENV
+          "CC=clang-cl", "CXX=clang-cl" | Add-Content $env:GITHUB_ENV
+          Add-Content $env:GITHUB_PATH "$vs\VC\Tools\Llvm\x64\bin"
+      - name: Build
+        working-directory: ${{ matrix.plugin }}
+        run: |
+          clang-cl --version
+          cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target ${{ matrix.plugin }}_VST3 ${{ matrix.plugin }}Tests
+      - name: Test
+        run: ${{ matrix.plugin }}/run_tests.sh
+      - name: Picture the window
+        if: ${{ !cancelled() }}
+        run: ${{ matrix.plugin }}/snapshot.sh
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: picture-${{ matrix.plugin }}
+          path: ${{ matrix.plugin }}/Previews
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vst3-${{ matrix.plugin }}
+          path: ${{ matrix.plugin }}/build/${{ matrix.plugin }}_artefacts/Release/VST3
+          if-no-files-found: error
+
+  installer:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: vst3-*
+          merge-multiple: true
+          path: build/vst3
+      - name: Make the installer
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "dev-" + $env:GITHUB_SHA.Substring(0, 7) }
+          iscc /Qp "/DVersion=$version" "/DBuilt=$pwd\build\vst3" Installer\windows.iss
+          if ($LASTEXITCODE) { exit 1 }
+      # Loads each installed plugin as a DAW would, opens its window, plays through it and saves and restores it.
+      - name: Install, check in a host, uninstall
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = (Get-Item build\RHP-Plugins-Windows-*.exe).FullName
+          Invoke-WebRequest $env:PLUGINVAL -OutFile build\pluginval.zip
+          Expand-Archive build\pluginval.zip build\pluginval
+          # Twice, because the second time replaces an installed version.
+          foreach ($i in 1, 2) {
+            $p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+            if ($p.ExitCode) { throw "The installer failed: $($p.ExitCode)" }
+          }
+          foreach ($name in "Clutch", "Damper", "Telemetry") {
+            $vst3 = "$env:CommonProgramFiles\VST3\$name.vst3"
+            if (-not (Test-Path $vst3)) { throw "$vst3 was not installed" }
+            $p = Start-Process build\pluginval\pluginval.exe "--strictness-level 8 --timeout-ms 300000 --validate `"$vst3`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "build\$name.txt"
+            Get-Content "build\$name.txt" | Select-Object -Last 15
+            if ($p.ExitCode) { Get-Content "build\$name.txt"; throw "$name failed in pluginval" }
+          }
+          Start-Process "$env:ProgramFiles\Right Half-Plane\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
+          foreach ($name in "Clutch", "Damper", "Telemetry") {
+            if (Test-Path "$env:CommonProgramFiles\VST3\$name.vst3") { throw "$name was left behind" }
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: build/RHP-Plugins-Windows-*.exe
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+      - run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes RHP-Plugins-Windows-*.exe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

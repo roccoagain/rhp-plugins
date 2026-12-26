@@ -591,6 +591,7 @@ template <class P> struct Host {
 
 // ============================================================ Windows and pictures
 // Lets timers and async updates run, as they would in a DAW.
+#if JUCE_MAC
 // (CoreFoundation is declared by hand: its headers define a global Point that clashes with plugin code.)
 namespace detail {
 extern "C++" int32_t cfRunLoop(const void *mode, double seconds,
@@ -598,6 +599,20 @@ extern "C++" int32_t cfRunLoop(const void *mode, double seconds,
 extern "C++" const void *const cfDefaultMode __asm__("_kCFRunLoopDefaultMode");
 } // namespace detail
 inline void pump(double sec) { detail::cfRunLoop(detail::cfDefaultMode, sec, false); }
+#else
+} // namespace kit
+// JUCE has this on every other system, but only declares it in its own source files.
+namespace juce::detail {
+bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
+}
+namespace kit {
+inline void pump(double sec) {
+    const auto end = juce::Time::getMillisecondCounterHiRes() + sec * 1000;
+    while (juce::Time::getMillisecondCounterHiRes() < end)
+        if (!juce::detail::dispatchNextMessageOnSystemQueue(true))
+            juce::Thread::sleep(1);
+}
+#endif
 inline juce::Image snapshot(juce::Component &c, float scale = 2) {
     return c.createComponentSnapshot(c.getLocalBounds(), true, scale);
 }

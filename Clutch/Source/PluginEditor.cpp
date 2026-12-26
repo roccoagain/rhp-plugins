@@ -123,7 +123,8 @@ void ClutchEditor::setUpTools() {
         grid.addItem(n, id++);
     grid.setSelectedId(4, juce::dontSendNotification);
     grid.onChange = [this] { tools.grid = grids[grid.getSelectedId() - 1]; };
-    help(grid, "Points and steps line up with this grid. Hold Cmd while dragging to ignore it.");
+    help(grid, juce::String("Points and steps line up with this grid. Hold ") + ui::commandKey +
+                   " while dragging to ignore it.");
     body.addAndMakeVisible(grid);
 
     for (auto [box, view] : {std::pair{&timeLength, &timeView}, {&volumeLength, &volumeView}}) {

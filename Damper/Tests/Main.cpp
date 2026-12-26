@@ -54,6 +54,25 @@ static bool finite(const Buf &b) {
 
 static void engineChecks() {
     kit::section("Engine");
+    { // Macs use Apple's filter and everything else uses ours, so they have to agree.
+        juce::Random random(1);
+        std::vector<float> x(3000), h(1024), a(300), b(300);
+        for (auto *v : {&x, &h})
+            for (auto &s : *v)
+                s = random.nextFloat() * 2 - 1;
+        float worst = 0;
+        for (int n : {1, 15, 16, 47, 256, 300}) {
+            dsp::fir(x.data() + 1500, h.data(), 1024, a.data(), n);
+            dsp::firPlain(x.data() + 1500, h.data(), 1024, b.data(), n);
+            for (size_t i = 0; i < (size_t)n; ++i) {
+                double exact = 0;
+                for (size_t k = 0; k < h.size(); ++k)
+                    exact += (double)h[k] * x[1500 + i - k];
+                worst = std::max({worst, (float)std::abs(a[i] - exact), (float)std::abs(b[i] - exact)});
+            }
+        }
+        check(worst < 1e-3f, "both filters match the exact answer: off by " + juce::String(worst, 6));
+    }
     const auto in = music(fs, 4, 0.5f);
     for (double rate : {44100.0, 48000.0, 96000.0, 192000.0})
         for (int live : {0, 1}) {
@@ -670,14 +689,19 @@ static void window() {
 
 static void cpu() {
     kit::section("CPU");
+#if JUCE_MAC
+    const double limit = 10;
+#else
+    const double limit = 20; // GitHub's shared computers are several times slower than a Mac
+#endif
     for (double rate : {48000.0, 96000.0})
         for (int live : {0, 1}) {
             Rig r(rate);
             r.set("live", (float)live);
             auto x = music(rate, 10, 0.5f);
             const double c = cpuPercent(10, [&] { r.run(x, 128); });
-            check(c < 10, juce::String(rate / 1000, 0) + "k " + (live ? "no latency" : "normal") + ": " + n1(c) +
-                              " % of one core");
+            check(c < limit, juce::String(rate / 1000, 0) + "k " + (live ? "no latency" : "normal") + ": " + n1(c) +
+                                 " % of one core");
         }
 }
 

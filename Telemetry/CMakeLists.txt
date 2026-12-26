@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 include(../Common/PluginKit.cmake)
-project(TELEMETRY VERSION 0.1.0 LANGUAGES C CXX OBJCXX OBJC)
+project(TELEMETRY VERSION 0.1.0 LANGUAGES ${PLUGIN_LANGUAGES})
 
 rhp_plugin(Telemetry
     NAME "Telemetry"
