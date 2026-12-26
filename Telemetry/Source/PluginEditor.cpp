@@ -64,7 +64,28 @@ void TelemetryEditor::tick() {
         for (int i = 0; i < fresh; ++i)
             bars[c] = std::max(bars[c], p.meter.step(i, c));
     }
-    body.repaint();
+    if (p.tab == 0) {
+        const auto &m = p.meter;
+        for (int i = 0; i < Meter::shown; ++i)
+            for (int k = 0; k < 5; ++k)
+                shown.add(m.step(i, k), 1e-4f);
+        for (auto *v : {&m.integrated, &m.shortTerm, &m.momentary, &m.maxShort, &m.maxMomentary, &m.peak})
+            shown.add(*v, 0.01f);
+        for (float b : bars)
+            shown.add(juce::Decibels::gainToDecibels(b), 0.1f);
+    } else {
+        const auto &l = p.analyser;
+        for (auto &n : l.notes)
+            shown.add(n, 0.002f);
+        for (auto *v : {&l.bpm, &l.keySure, &l.bpmSure})
+            shown.add(*v, 0.005f);
+        for (bool b : {l.minor.load(), l.heard >= l.keyWait, l.heard >= l.bpmWait})
+            shown.add(b);
+        shown.add(l.key);
+        shown.add(l.runnerUp);
+    }
+    if (shown.changed(p.tab))
+        body.repaint();
 }
 void TelemetryEditor::draw(juce::Graphics &g) {
     ::draw::put(g, "Telemetry", {18, 10, 220, 34}, Look::figures(25), col::text, juce::Justification::centredLeft);

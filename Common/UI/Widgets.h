@@ -1,5 +1,6 @@
 #pragma once
 #include "Look.h"
+#include <bit>
 
 // Ready-made parts for a plugin window. Damper/Source/PluginEditor.cpp is the example to copy.
 
@@ -125,6 +126,30 @@ private:
 
 // A window with a fixed design size that scales to any size. Put children on body, place them in layout(), paint in
 // draw(), and call open() at the end of the constructor. Coordinates are always in the design size.
+// Tells whether what a component shows is any different from last time, so it only redraws when there is something new.
+// On every tick, add() everything paint() depends on, then ask changed(). Round levels to what can be seen first.
+class Shown {
+public:
+    void add(double v) { mix(std::bit_cast<juce::uint64>(v)); }
+    void add(const juce::String &s) { mix((juce::uint64)s.hashCode64()); }
+    void add(float v, float step) { add((double)std::round(v / step)); }
+    template <class... T> bool changed(const T &...last) {
+        (add(last), ...);
+        const bool is = now != before;
+        before = now;
+        now = start;
+        return is;
+    }
+
+private:
+    static constexpr juce::uint64 start = 0xcbf29ce484222325;
+    void mix(juce::uint64 v) {
+        now = (now ^ v) * 0x9e3779b97f4a7c15;
+        now ^= now >> 32;
+    }
+    juce::uint64 now = start, before = 0;
+};
+
 class Window : public juce::AudioProcessorEditor {
 public:
     Window(juce::AudioProcessor &, int designWidth, int designHeight);

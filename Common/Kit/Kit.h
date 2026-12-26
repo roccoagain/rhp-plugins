@@ -601,6 +601,24 @@ inline void pump(double sec) { detail::cfRunLoop(detail::cfDefaultMode, sec, fal
 inline juce::Image snapshot(juce::Component &c, float scale = 2) {
     return c.createComponentSnapshot(c.getLocalBounds(), true, scale);
 }
+// How often a window asks to be redrawn while its timers run for sec seconds. It should be 0 when nothing is happening.
+inline int repaints(juce::Component &c, double sec) {
+    struct Counter : juce::CachedComponentImage {
+        int &n;
+        explicit Counter(int &count) : n(count) {}
+        void paint(juce::Graphics &) override {}
+        bool invalidateAll() override { return ++n; }
+        bool invalidate(const juce::Rectangle<int> &) override { return ++n; }
+        void releaseResources() override {}
+    };
+    int n = 0;
+    c.setVisible(true); // a hidden one never asks
+    c.setCachedComponentImage(new Counter(n));
+    n = 0; // attaching the counter asks once
+    pump(sec);
+    c.setCachedComponentImage(nullptr);
+    return n;
+}
 inline juce::File savePng(const juce::Image &im, const juce::File &f) {
     f.getParentDirectory().createDirectory();
     f.deleteFile();

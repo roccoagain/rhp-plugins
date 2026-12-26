@@ -36,7 +36,21 @@ void CurveView::refresh() {
         pattern = p.pattern(n);
         hover = {};
     }
-    repaint();
+    const auto &v = p.view();
+    if (v.playing)
+        shown.add((volume ? v.volumeAt : v.timeAt).load());
+    for (auto *levels : {volume ? v.before : v.in, volume ? v.after : v.in})
+        for (int i = 0; i < clutch::columns; ++i)
+            shown.add(levels[i].load(std::memory_order_relaxed));
+    for (auto &h : {hover, drag}) {
+        shown.add((int)h.what);
+        shown.add(h.index);
+    }
+    for (auto *id : {"time", "volume", "bypass"})
+        shown.add(p.state.getRawParameterValue(id)->load());
+    if (shown.changed(v.playing.load(), v.barQuarters.load(), revision, slot, dragging, from, to, wantedDepth, focused,
+                      (int)tools.mode, tools.grid))
+        repaint();
 }
 void CurveView::change() {
     if (!saved) {

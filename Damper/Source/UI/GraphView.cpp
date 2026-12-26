@@ -126,8 +126,15 @@ void GraphView::refresh() {
         level[g] = l > level[g] ? l : std::max(l, level[g] - 1.2f);
         cut[g] += (c - cut[g]) * 0.6f;
         peak[g] = std::max(cut[g], peak[g] - 0.15f);
+        shown.add(juce::jlimit(-84.f, 0.f, level[g]), 0.05f);
+        shown.add(cut[g], 0.02f);
+        shown.add(peak[g], 0.02f);
     }
-    repaint();
+    for (auto &b : p.bands())
+        for (float v : {(float)b.on, (float)b.type, b.hz, b.db, b.q, b.focus})
+            shown.add(v);
+    if (shown.changed(chosen, over, held, p.value("maxcut")))
+        repaint();
 }
 void GraphView::paint(juce::Graphics &g) {
     using J = juce::Justification;

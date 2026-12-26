@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <numeric>
 
 // The sound. Free of JUCE, no allocation after prepare().
 //
@@ -30,28 +31,45 @@ struct Settings {
 };
 
 // Windowed-sinc reading at any position. Reading faster than normal narrows the filter, so high sounds do not fold back
-// down.
+// down. The tables are worked out once and shared by every instance.
 struct Sinc {
-    static constexpr int half = 16, fine = 256, winSize = 2048, maxStretch = 8;
-    std::array<float, half * fine + 2> sinc{};
-    std::array<float, winSize + 2> window{};
+    static constexpr int half = 16, fine = 512, maxStretch = 8, mostTaps = 2 * half * maxStretch;
+    using Weights = std::array<float, 2 * half>;
+    std::array<float, half * fine + 2> sinc{}, window{};
+    std::array<float, (half + 1) * fine + 2> both{}; // the two multiplied, with zeros after the end
+    // The weights for 32 neighbouring samples, for every 512th of a sample. This covers normal speed and slower.
+    std::array<Weights, fine + 1> ready{};
+
+    static const Sinc &shared() {
+        static const Sinc s;
+        return s;
+    }
+    static double bessel(double x) {
+        double s = 1, t = 1;
+        for (int k = 1; k < 40; ++k) {
+            t *= (x / (2 * k)) * (x / (2 * k));
+            s += t;
+        }
+        return s;
+    }
     Sinc() {
-        const double pi = 3.14159265358979323846, beta = 8;
-        auto bessel = [](double x) {
-            double s = 1, t = 1;
-            for (int k = 1; k < 40; ++k) {
-                t *= (x / (2 * k)) * (x / (2 * k));
-                s += t;
+        const double pi = 3.14159265358979323846, beta = 8, whole = bessel(beta);
+        for (size_t i = 0; i < sinc.size(); ++i) {
+            const double x = pi * (double)i / fine, u = std::min(1.0, (double)i / (half * fine));
+            sinc[i] = i == 0 ? 1.0f : i % fine == 0 ? 0.0f : (float)(std::sin(x) / x);
+            window[i] = (float)(bessel(beta * std::sqrt(1 - u * u)) / whole);
+            if (i < half * fine)
+                both[i] = sinc[i] * window[i];
+        }
+        for (int p = 0; p <= fine; ++p) {
+            auto &row = ready[(size_t)p];
+            double total = 0;
+            for (int k = 0; k < 2 * half; ++k) {
+                row[(size_t)k] = both[(size_t)std::min(std::abs((k + 1 - half) * fine - p), half * fine)];
+                total += row[(size_t)k];
             }
-            return s;
-        };
-        for (size_t i = 0; i < sinc.size(); ++i)
-            sinc[i] = i == 0          ? 1.0f
-                      : i % fine == 0 ? 0.0f
-                                      : (float)(std::sin(pi * (double)i / fine) / (pi * (double)i / fine));
-        for (size_t i = 0; i < window.size(); ++i) {
-            const double u = std::min(1.0, (double)i / winSize);
-            window[i] = (float)(bessel(beta * std::sqrt(1 - u * u)) / bessel(beta));
+            for (auto &x : row)
+                x = (float)(x / total);
         }
     }
     template <size_t N> static float look(const std::array<float, N> &t, double at) {
@@ -59,35 +77,80 @@ struct Sinc {
         const float f = (float)(at - i);
         return t[(size_t)i] + f * (t[(size_t)i + 1] - t[(size_t)i]);
     }
+    // Weights that add up to 1 for the samples from 1 - width to width around a position f (0 to 1) after sample 0.
+    // Returns how many there are, always a multiple of 16.
+    int weigh(float *to, double f, int width, double stretch) const {
+        int n = 2 * width;
+        if (stretch <= 1 && width >= half) {
+            const double at = f * fine;
+            const int i = std::min((int)at, fine - 1);
+            const float part = (float)(at - i);
+            const auto &a = ready[(size_t)i], &b = ready[(size_t)i + 1];
+            for (size_t k = 0; k < a.size(); ++k)
+                to[k] = a[k] + part * (b[k] - a[k]);
+            return n;
+        }
+        double total = 0;
+        if (width >= half) {
+            const float step = (float)(fine / stretch), start = (float)(width - 1 + f) * step;
+            for (int k = 0; k < n; ++k) {
+                const float at = std::abs(start - (float)k * step);
+                const int i = (int)at;
+                const float x = both[(size_t)i], y = both[(size_t)i + 1];
+                to[k] = x + (at - (float)i) * (y - x);
+            }
+            total = std::accumulate(to, to + n, 0.0f);
+        } else
+            for (int k = 0; k < n; ++k) {
+                const double d = std::abs(k + 1 - width - f), reach = std::min(half * stretch, (double)width);
+                to[k] = d >= reach ? 0.0f : look(sinc, d * fine / stretch) * look(window, d * half * fine / reach);
+                total += to[k];
+            }
+        const float scale = (float)(1 / total);
+        for (int k = 0; k < n; ++k)
+            to[k] *= scale;
+        for (; n % 16 != 0; ++n)
+            to[n] = 0;
+        return n;
+    }
+    // Sixteen sums side by side, because the compiler may not reorder one. n is a multiple of 16.
+    static float dot(const float *a, const float *b, int n) {
+        float sums[16]{};
+        for (int k = 0; k < n; k += 16)
+            for (int j = 0; j < 16; ++j)
+                sums[j] += a[k + j] * b[k + j];
+        float all = 0;
+        for (float s : sums)
+            all += s;
+        return all;
+    }
 };
 
-struct Biquad {
-    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
-    void set(bool highpass, double hz, double rate) {
-        const double w = 2.0 * 3.14159265358979323846 * std::min(hz, rate * 0.45) / rate, c = std::cos(w),
-                     al = std::sin(w) / std::sqrt(2.0), n = 1.0 / (1.0 + al);
-        const double k = highpass ? 1.0 + c : 1.0 - c;
-        b0 = b2 = k * 0.5 * n;
-        b1 = (highpass ? -k : k) * n;
-        a1 = -2.0 * c * n;
-        a2 = (1.0 - al) * n;
-    }
-    double operator()(double x) {
-        const double y = b0 * x + z1;
-        z1 = b1 * x - a1 * y + z2;
-        z2 = b2 * x - a2 * y;
-        return y;
+// A 24 dB/octave split. Its low and high sides add up to a flat response. The shape (a state-variable filter, as Andrew
+// Simper describes it) stays quiet while the frequency moves, where ordinary biquads crackle.
+struct Split {
+    static constexpr double k = 1.41421356237309505;
+    double a1 = 1, a2 = 0, a3 = 0;
+    void set(double hz, double rate) {
+        const double g = std::tan(3.14159265358979323846 * std::min(hz, rate * 0.45) / rate);
+        a1 = 1 / (1 + g * (g + k));
+        a2 = g * a1;
+        a3 = g * a2;
     }
 };
-struct Crossover // one side of a 24 dB/octave split; the two sides add up to a flat response
+struct Crossover // one side of a split
 {
-    Biquad a, b;
-    void set(bool high, double hz, double rate) {
-        a.set(high, hz, rate);
-        b.set(high, hz, rate);
+    double z[2][2]{};
+    void reset() { *this = {}; }
+    double operator()(const Split &s, bool high, double x) {
+        for (auto &q : z) {
+            const double v3 = x - q[1], v1 = s.a1 * q[0] + s.a2 * v3, v2 = q[1] + s.a2 * q[0] + s.a3 * v3;
+            q[0] = 2 * v1 - q[0];
+            q[1] = 2 * v2 - q[1];
+            x = high ? x - Split::k * v1 - v2 : v2;
+        }
+        return x;
     }
-    void reset() { a.z1 = a.z2 = b.z1 = b.z2 = 0; }
-    double operator()(double x) { return b(a(x)); }
 };
 
 struct Smooth // straight-line parameter smoothing that lands exactly on its target
@@ -131,17 +194,18 @@ public:
     void prepare(double sampleRate) {
         rate = sampleRate;
         stillRate = 1 - std::exp(-1 / (0.002 * rate));
+        lowsGlide = 1 - std::exp(-16 / (0.01 * rate));
         int64_t size = 1;
         while ((double)size < rate * historySeconds())
             size <<= 1;
         for (auto &r : ring)
-            r.assign((size_t)size, 0.0f);
+            r.assign((size_t)(size + overlap), 0.0f);
         mask = size - 1;
         reset();
     }
     void reset() {
-        for (auto &r : ring)
-            std::fill(r.begin(), r.end(), 0.0f);
+        // The ring keeps its old sound: nothing from before validFrom is ever read, and clearing 16 MB takes too long
+        // for the audio thread.
         w = -1;
         validFrom = 0;
         wasPlaying = false;
@@ -246,7 +310,10 @@ public:
             ++w;
             for (int c = 0; c < channels; ++c) {
                 x[c] = std::isfinite(io[c][i]) ? io[c][i] : 0.0f;
-                ring[c][(size_t)(w & mask)] = x[c];
+                const auto at = (size_t)(w & mask);
+                ring[c][at] = x[c];
+                if (at < overlap)
+                    ring[c][(size_t)mask + 1 + at] = x[c];
             }
 
             // Time: where to read, and where to read next if a jump is coming.
@@ -354,14 +421,21 @@ public:
             firstSample = false;
             const float gain = 1 + amount.next() * ((float)v - 1), wet = mix.next(), keep = lowsMix.next();
 
+            // The split follows its knob in small steps.
+            if (lowsNow != lowsHz && lowsHz > 0 && w % 16 == 0) {
+                lowsNow += (lowsHz - lowsNow) * lowsGlide;
+                if (std::abs(lowsNow - lowsHz) < 0.01)
+                    lowsNow = lowsHz;
+                split.set(lowsNow, rate);
+            }
             float peakIn = 0, peakBefore = 0, peakAfter = 0;
             for (int c = 0; c < channels; ++c) {
                 float y = out[c], dry = x[c];
                 if (keep > 0 || lowsHz > 0) {
                     const auto k = (size_t)c;
-                    const double low = lows[k](x[c]);
-                    y += keep * ((float)(low + highs[k](y)) - y);
-                    dry += keep * ((float)(low + dryHighs[k](x[c])) - dry);
+                    const double low = lows[k](split, false, x[c]);
+                    y += keep * ((float)(low + highs[k](split, true, y)) - y);
+                    dry += keep * ((float)(low + dryHighs[k](split, true, x[c])) - dry);
                 }
                 peakIn = std::max(peakIn, std::abs(x[c]));
                 peakBefore = std::max(peakBefore, std::abs(y));
@@ -425,17 +499,15 @@ private:
     void setLows(float hz, int glide) {
         if (hz > 0 && hz != lowsHz) {
             const bool start = lowsHz == 0;
-            for (size_t c = 0; c < 2; ++c) {
-                lows[c].set(false, hz, rate);
-                highs[c].set(true, hz, rate);
-                dryHighs[c].set(true, hz, rate);
-                if (start) {
+            lowsHz = hz;
+            if (start) {
+                split.set(lowsNow = hz, rate);
+                for (size_t c = 0; c < 2; ++c) {
                     lows[c].reset();
                     highs[c].reset();
                     dryHighs[c].reset();
                 }
             }
-            lowsHz = hz;
         }
         lowsMix.to(hz > 0 ? 1.0f : 0.0f, glide);
     }
@@ -450,22 +522,21 @@ private:
         // Near live there is little audio ahead of the reading position, so the filter shrinks to what exists.
         const double s = std::clamp(std::abs(h.speed), 1.0, (double)Sinc::maxStretch);
         const int full = (int)std::ceil(Sinc::half * s), width = (int)std::min<int64_t>(full, std::max<int64_t>(1, di));
-        const double stretch = width == full ? s : std::clamp((double)width / Sinc::half, 1.0, s),
-                     reach = std::min(Sinc::half * stretch, (double)width);
-        const double sincStep = Sinc::fine / stretch, winStep = Sinc::winSize / reach;
-        double sum[2]{}, total = 0;
-        for (int k = 1 - width; k <= width; ++k) {
-            const double d = std::abs(k - f);
-            if (d >= reach)
+        const double stretch = width == full ? s : std::clamp((double)width / Sinc::half, 1.0, s);
+        alignas(64) float weights[Sinc::mostTaps + 16];
+        const int n = sinc.weigh(weights, f, width, stretch);
+        const int64_t from = i + 1 - width;
+        for (int c = 0; c < channels; ++c) {
+            if (from >= validFrom) {
+                out[c] = Sinc::dot(weights, ring[c].data() + (from & mask), n);
                 continue;
-            const double g = (double)(Sinc::look(sinc.sinc, d * sincStep) * Sinc::look(sinc.window, d * winStep));
-            total += g;
-            if (const int64_t j = i + k; j >= validFrom)
-                for (int c = 0; c < channels; ++c)
-                    sum[c] += g * ring[c][(size_t)(j & mask)];
+            }
+            // Partly from before the start, which counts as silence.
+            float sum = 0;
+            for (int k = (int)std::min<int64_t>(n, validFrom - from); k < n; ++k)
+                sum += weights[k] * ring[c][(size_t)((from + k) & mask)];
+            out[c] = sum;
         }
-        for (int c = 0; c < channels; ++c)
-            out[c] = (float)(sum[c] / total);
     }
     void draw(double tp, double vp, float in, float before, float after) {
         auto put = [](std::atomic<float> &a, float v, bool fresh) {
@@ -485,9 +556,11 @@ private:
                 a[i].store(0, std::memory_order_relaxed);
     }
 
-    const Sinc sinc;
+    const Sinc &sinc = Sinc::shared();
     std::array<CompiledPattern, slots> patterns;
     int playing = 0;
+    // The first samples are repeated after the end, so any stretch can be read in one piece.
+    static constexpr size_t overlap = Sinc::mostTaps + 16;
     std::vector<float> ring[2];
     int64_t mask = 0, w = -1, validFrom = 0;
     double rate = 48000, stillRate = 0.01, pos = 0, loopSamples = 0, still = 1, headLevel = 1, gainNow = 1,
@@ -499,7 +572,9 @@ private:
     Fade fade;
     std::array<float, 2> lastOut{}, lastHead{};
     Smooth mix, amount, lowsMix;
-    float lowsHz = 0;
+    float lowsHz = 0;                  // where the split is going, 0 = off
+    double lowsNow = 0, lowsGlide = 1; // where it is
+    Split split;
     std::array<Crossover, 2> lows, highs, dryHighs;
 };
 } // namespace clutch

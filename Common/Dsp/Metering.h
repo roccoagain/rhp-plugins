@@ -6,14 +6,30 @@
 
 // Meters any plugin can use. They only listen: feed them samples with tick(), then read the numbers.
 namespace dsp {
+// Multiplies two lists and adds it all up. The compiler may not reorder a plain sum of floats, so it would do them one
+// at a time. Sixteen separate sums let it use the vector unit. N is a multiple of 16.
+template <int N> inline float dot(const float *a, const float *b) {
+    static_assert(N % 16 == 0);
+    float sums[16]{};
+    for (int k = 0; k < N; k += 16)
+        for (int j = 0; j < 16; ++j)
+            sums[j] += a[k + j] * b[k + j];
+    float all = 0;
+    for (float s : sums)
+        all += s;
+    return all;
+}
+
 // 8x inter-sample peak estimator (64 taps/phase). Output refers to the input 32 samples ago.
 struct TruePeak {
     static constexpr int T = 64, D = 32;
+    using Taps = std::array<std::array<float, T>, 7>;
     float hist[2 * T]{};
-    int w = 0;
-    static const std::array<std::array<float, T>, 7> &taps() {
+    int w = 0, age = 0;
+    float held = 0; // at least as high as every sample in hist
+    static const Taps &taps() {
         static const auto t = [] {
-            std::array<std::array<float, T>, 7> a{};
+            Taps a{};
             const double pi = juce::MathConstants<double>::pi;
             for (int p = 0; p < 7; ++p)
                 for (int k = 0; k < T; ++k) {
@@ -25,22 +41,43 @@ struct TruePeak {
         }();
         return t;
     }
+    // The most the peak between samples can be above the samples around it.
+    static float most() {
+        static const float m = [] {
+            float top = 1;
+            for (auto &t : taps()) {
+                float sum = 0;
+                for (float x : t)
+                    sum += std::abs(x);
+                top = std::max(top, sum);
+            }
+            return top * 1.001f;
+        }();
+        return m;
+    }
     void reset() {
         std::fill(std::begin(hist), std::end(hist), 0.f);
-        w = 0;
+        w = age = 0;
+        held = 0;
     }
-    inline double tick(double x, bool inter) {
+    // known: a peak already found. Where the sound cannot get above it, only the sample itself is looked at.
+    inline double tick(double x, double known = 0) {
         w = (w + T - 1) % T;
         hist[w] = hist[w + T] = (float)x;
-        const float *h = hist + w;
+        const float *h = hist + w, now = std::abs((float)x);
+        if (now >= held) {
+            held = now;
+            age = 0;
+        } else if (++age >= T) {
+            held = 0;
+            for (int k = 0; k < T; ++k)
+                held = std::max(held, std::abs(h[k]));
+            age = 0;
+        }
         float m = std::abs(h[D]);
-        if (inter)
-            for (auto &t : taps()) {
-                float s = 0;
-                for (int k = 0; k < T; ++k)
-                    s += t[(size_t)k] * h[k];
-                m = std::max(m, std::abs(s));
-            }
+        if (held * most() > known)
+            for (auto &t : taps())
+                m = std::max(m, std::abs(dot<T>(t.data(), h)));
         return m;
     }
 };

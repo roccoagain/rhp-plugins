@@ -2,6 +2,7 @@
 #include "Bands.h"
 #include "Match.h"
 #include <Accelerate/Accelerate.h>
+#include <Fast.h>
 #include <atomic>
 #include <juce_dsp/juce_dsp.h>
 #include <memory>
@@ -50,7 +51,8 @@ public:
             v.assign((size_t)N * 2, 0.f);
         work.assign((size_t)N * 2, 0.f);
         cum.assign((size_t)half + 2, 0.0);
-        gainDb.assign((size_t)half + 1, 0.f);
+        logGain.assign((size_t)half + 1, 0.f);
+        gain.assign((size_t)half + 1, 1.f);
         wetA.assign((size_t)N, 0.f);
         wetB.assign((size_t)N, 0.f);
         const double tau = juce::MathConstants<double>::twoPi;
@@ -144,13 +146,16 @@ private:
     double rate = 48000;
     int N = 2048, half = 1024, taps = 1024, hop = 256, pos = 0, chans = 2;
     juce::int64 sinceReset = 0;
+    juce::int64 quietFor = 0; // samples since the last one that was not 0
     bool ready = false, useSide = false, leaving = false, newBands = true;
+    bool resting = false; // silence all the way through, so there is nothing to work out
+    std::array<bool, 2> flatOld{true, true}, flatNew{true, true}; // filters that change nothing
     Settings s;
     float dryGain = 0, wetGain = 1, gate = 0;
     std::unique_ptr<juce::dsp::FFT> fft;
     Channels main, side, ola, firOld, firNew,
         spec; // main and side hold the last N samples twice over, so any stretch can be read in one piece
-    std::vector<float> work, gainDb, wetA, wetB, sineWindow, liveWindow, binAt;
+    std::vector<float> work, logGain, gain, wetA, wetB, sineWindow, liveWindow, binAt;
     std::vector<double> cum, slope;
     std::array<std::array<float, gridSize>, 2> cut{}, weight{}, rise{}, level{};
 
@@ -187,6 +192,8 @@ private:
             v = 0;
         for (auto &v : view.level)
             v = -120;
+        flatOld = flatNew = {true, true};
+        resting = false;
         pos = 0;
         sinceReset = 0;
         gate = 0;
@@ -213,6 +220,7 @@ private:
         float in[2], out[2];
         std::array<float *, 2> wet{wetA.data(), wetB.data()};
         std::array<std::array<float, 1024>, 2> dry;
+        bool sound = false;
         for (int i = 0; i < n; ++i) {
             for (int c = 0; c < chans; ++c)
                 in[c] = std::isfinite(io[c][at + i]) ? io[c][at + i] : 0.f;
@@ -226,6 +234,7 @@ private:
                 const auto p = (size_t)(pos + i);
                 dry[(size_t)c][(size_t)i] = s.live ? in[c] : r[p];
                 r[p] = r[p + (size_t)N] = in[c];
+                sound |= in[c] != 0;
             }
             for (int c = 0; c < chans; ++c)
                 in[c] = useSide && std::isfinite(sc[c][at + i]) ? sc[c][at + i] : 0.f;
@@ -238,15 +247,25 @@ private:
                 auto &r = side[(size_t)c];
                 const auto p = (size_t)(pos + i);
                 r[p] = r[p + (size_t)N] = in[c];
+                sound |= in[c] != 0;
             }
         }
+        quietFor = sound ? 0 : quietFor + n;
         for (int c = 0; c < chans; ++c) {
             if (s.live) { // Zero-latency filtering, gliding from the last filter to the new one over a hop.
                 const float *x = main[(size_t)c].data() + N + pos - (taps - 1);
                 float *w = wet[(size_t)c];
                 float *fresh = work.data();
-                vDSP_conv(x, 1, firOld[(size_t)c].data() + taps - 1, -1, w, 1, (vDSP_Length)n, (vDSP_Length)taps);
-                vDSP_conv(x, 1, firNew[(size_t)c].data() + taps - 1, -1, fresh, 1, (vDSP_Length)n, (vDSP_Length)taps);
+                auto filter = [&](const std::vector<float> &h, bool flat, float *to) {
+                    if (flat)
+                        std::copy_n(x + taps - 1, n, to);
+                    else
+                        vDSP_conv(x, 1, h.data() + taps - 1, -1, to, 1, (vDSP_Length)n, (vDSP_Length)taps);
+                };
+                filter(firOld[(size_t)c], flatOld[(size_t)c], w);
+                if (flatOld[(size_t)c] && flatNew[(size_t)c])
+                    continue;
+                filter(firNew[(size_t)c], flatNew[(size_t)c], fresh);
                 for (int i = 0; i < n; ++i)
                     w[i] += (fresh[i] - w[i]) * (float)(pos % hop + i + 1) / (float)hop;
             } else
@@ -297,10 +316,15 @@ private:
     void tables() {
         if (newBands) {
             newBands = false;
-            for (int c = 0; c < 2; ++c)
+            // Without Focus, both channels listen the same way.
+            const bool focused =
+                std::any_of(s.bands.begin(), s.bands.end(), [](auto &b) { return b.on && b.focus != 0; });
+            for (int c = 0; c < (focused ? 2 : 1); ++c)
                 for (int g = 0; g < gridSize; ++g)
                     weight[(size_t)c][(size_t)g] =
                         std::pow(10.f, sensitivityDb(s.bands, gridHz(g), chans == 1 ? -1 : c) / 20);
+            if (!focused)
+                weight[1] = weight[0];
         }
         if (const std::array now{s.detail, s.detailTilt}; now != slicesFor) {
             slicesFor = now;
@@ -361,39 +385,65 @@ private:
                 around[(size_t)g] = (sum[(size_t)b] - sum[(size_t)a]) / (b - a);
             }
         }
-        for (int g = 0; g < gridSize; ++g) {
-            const auto &q = slices[(size_t)g];
-            level[(size_t)c][(size_t)g] = (float)(10 * std::log10(band[(size_t)g]));
-            rise[(size_t)c][(size_t)g] =
-                (float)(10 * std::log10(band[(size_t)g] / (around[(size_t)g] * q.wide))) * q.boost;
+        // In steps of one simple kind each, which the compiler can do several at a time.
+        constexpr float toDb = 4.34294482f;
+        std::array<float, gridSize> power, ratio;
+        for (size_t g = 0; g < gridSize; ++g) {
+            power[g] = (float)band[g];
+            ratio[g] = (float)(band[g] / (around[g] * slices[g].wide));
         }
+        auto &l = level[(size_t)c], &r = rise[(size_t)c];
+        for (size_t g = 0; g < gridSize; ++g)
+            l[g] = toDb * dsp::fastLog(power[g]);
+        for (size_t g = 0; g < gridSize; ++g)
+            r[g] = toDb * dsp::fastLog(ratio[g]);
+        for (size_t g = 0; g < gridSize; ++g)
+            r[g] *= slices[g].boost;
     }
 
     void frame() {
+        const bool silent = quietFor >= N;
+        if (silent && resting)
+            return;
         tables();
         for (int c = 0; c < chans; ++c) {
-            if (useSide) {
+            if (silent)
+                std::fill(spec[(size_t)c].begin(), spec[(size_t)c].end(), 0.f);
+            if (useSide && !silent) {
                 transform(side[(size_t)c], spec[(size_t)c]);
                 detect(spec[(size_t)c], c);
             }
-            if (!useSide || !s.live)
+            if ((!useSide || !s.live) && !silent)
                 transform(main[(size_t)c], spec[(size_t)c]);
-            if (!useSide)
+            if (!useSide || silent)
                 detect(spec[(size_t)c], c);
         }
         decide();
+        bool flat = true;
         for (int c = 0; c < chans; ++c) {
             const auto &r = cut[(size_t)c];
-            for (int k = 0; k <= half; ++k) {
-                const float b = binAt[(size_t)k];
-                const auto i = (size_t)b;
-                gainDb[(size_t)k] = -(r[i] + (r[i + 1] - r[i]) * (b - (float)i));
-            }
-            if (s.live)
-                design(c);
-            else
+            // Linked channels get the same cuts, so what was worked out for the first one also fits the second.
+            const bool same = c == 1 && cut[0] == cut[1];
+            const bool nothing = std::all_of(r.begin(), r.end(), [](float x) { return x == 0; });
+            flat &= nothing;
+            if (!same)
+                for (int k = 0; k <= half; ++k) {
+                    const float b = binAt[(size_t)k];
+                    const auto i = (size_t)b;
+                    logGain[(size_t)k] = -0.1151293f * (r[i] + (r[i + 1] - r[i]) * (b - (float)i));
+                }
+            if (s.live) {
+                flat &= flatNew[(size_t)c];
+                design(c, nothing, same);
+            } else if (!silent) {
+                if (!same)
+                    for (int k = 0; k <= half; ++k)
+                        gain[(size_t)k] = dsp::fastExp(logGain[(size_t)k]);
                 resynth(c);
+            }
         }
+        // Once the cuts have let go as well, nothing changes until there is sound again.
+        resting = silent && flat;
     }
 
     void decide() {
@@ -409,11 +459,13 @@ private:
             }
             float shown = 0;
             for (int c = 0; c < chans; ++c) {
-                const float d = drive[c] + (top - drive[c]) * s.link, u = std::min(3.f, s.depth * weight[(size_t)c][i]);
+                const float d = s.link >= 1 ? top : drive[c] + (top - drive[c]) * s.link,
+                            u = std::min(3.f, s.depth * weight[(size_t)c][i]);
                 const float over = d - std::max(0.f, 6 - 4 * u), knee = over <= -3  ? 0
                                                                         : over >= 3 ? over
                                                                                     : (over + 3) * (over + 3) / 12;
-                const float want = s.maxCut * std::tanh(2 * u * knee / s.maxCut);
+                const float want =
+                    s.maxCut * (1 - 2 / (dsp::fastExp(std::min(40.f, 4 * u * knee / s.maxCut)) + 1)); // tanh
                 float &now = cut[(size_t)c][i];
                 now += (want - now) * (want > now ? up[i] : down[i]);
                 if (now < 1e-4f)
@@ -429,7 +481,7 @@ private:
     void resynth(int c) {
         auto &x = spec[(size_t)c];
         for (int k = 0; k <= half; ++k) {
-            const float g = std::exp(gainDb[(size_t)k] * 0.1151293f);
+            const float g = gain[(size_t)k];
             x[(size_t)(2 * k)] *= g;
             x[(size_t)(2 * k + 1)] *= g;
         }
@@ -441,11 +493,19 @@ private:
     }
 
     // Live mode: the same curve as a minimum-phase filter, through the folded cepstrum.
-    void design(int c) {
+    void design(int c, bool nothing, bool same) {
         auto &h = firNew[(size_t)c];
         std::swap(h, firOld[(size_t)c]);
+        flatOld[(size_t)c] = flatNew[(size_t)c];
+        flatNew[(size_t)c] = nothing;
+        if (nothing)
+            return;
+        if (same) {
+            h = firNew[0];
+            return;
+        }
         for (int k = 0; k <= half; ++k) {
-            work[(size_t)(2 * k)] = gainDb[(size_t)k] * 0.1151293f;
+            work[(size_t)(2 * k)] = logGain[(size_t)k];
             work[(size_t)(2 * k + 1)] = 0;
         }
         fft->performRealOnlyInverseTransform(work.data());

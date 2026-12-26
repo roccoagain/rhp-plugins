@@ -230,5 +230,7 @@ void ClutchEditor::tick() {
         depth.setSelectedId(timeView.depth(), juce::dontSendNotification);
     depth.setItemEnabled(1, s.time.highest() <= 1.0001);
 
-    body.repaint();
+    // Everything else redraws itself.
+    if (shown.changed(message()))
+        body.repaint();
 }

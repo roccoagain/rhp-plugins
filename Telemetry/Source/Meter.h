@@ -23,7 +23,7 @@ struct Meter {
         clearNumbers();
     }
     void prepare(double sr) {
-        dsp::TruePeak::taps(); // built here, not on the audio thread
+        dsp::TruePeak::most(); // built here, not on the audio thread
         loud.prepare(sr);
         split.prepare(sr);
         for (auto &t : tp)
@@ -45,14 +45,16 @@ struct Meter {
                 t.reset();
             clearNumbers();
         }
+        // Only a peak above the highest so far changes the reading.
+        const double highest = juce::Decibels::decibelsToGain((double)peak);
         double top = 0;
         for (int i = 0; i < n; ++i) {
             const double l = clean(left[i]), r = right ? clean(right[i]) : 0;
             loud.tick(l, r);
-            top = std::max(top, tp[0].tick(l, true));
+            top = std::max(top, tp[0].tick(l, std::max(top, highest)));
             split.tick(0, l);
             if (right) {
-                top = std::max(top, tp[1].tick(r, true));
+                top = std::max(top, tp[1].tick(r, std::max(top, highest)));
                 split.tick(1, r);
             }
             now[0] = std::max(now[0], (float)std::abs(l));

@@ -183,6 +183,8 @@ struct Track {
         double x0 = 0, x1 = 1, y0 = 0, y1 = 0, bend = 0;
         int nextJump = -1;
         double jumpRoom = 0;
+        double scale = 0; // for bent segments: 1 / expm1 (k)
+        double startSlope = 0;
     };
     Segment seg[shape::maxPoints];
     int count = 0;
@@ -205,6 +207,12 @@ struct Track {
         }
         seg[0].x0 = 0;
         seg[count - 1].x1 = 1;
+        for (int i = 0; i < count; ++i) {
+            auto &q = seg[i];
+            const double k = q.bend * shape::bendRange;
+            q.scale = std::abs(k) < 1.0e-4 ? 0 : 1 / std::expm1(k);
+            q.startSlope = (q.y1 - q.y0) / (q.x1 - q.x0) * shape::slopeAt(0, q.bend);
+        }
         double last = 0;
         for (int i = 0, from = 0; i < count; ++i)
             if (std::abs(seg[i].y1 - seg[(i + 1) % count].y0) > 1.0e-7) {
@@ -226,13 +234,20 @@ struct Track {
             ++hint;
         const auto &s = seg[hint];
         const double w = s.x1 - s.x0, u = std::clamp((x - s.x0) / w, 0.0, 1.0), h = s.y1 - s.y0;
-        Look l{s.y0 + h * shape::at(u, s.bend), h / w * shape::slopeAt(u, s.bend)};
+        // The same as shape::at and shape::slopeAt, with everything that stays the same worked out before.
+        double at = u, slope = 1;
+        if (s.scale != 0) {
+            const double k = s.bend * shape::bendRange, e = std::expm1(k * u);
+            at = e * s.scale;
+            slope = k * (e + 1) * s.scale;
+        }
+        Look l{s.y0 + h * at, h / w * slope};
         if (s.nextJump >= 0) {
             const auto &n = seg[(s.nextJump + 1) % count];
             l.toJump = seg[s.nextJump].x1 - x;
             l.room = s.jumpRoom;
             l.nextY = n.y0;
-            l.nextSlope = (n.y1 - n.y0) / (n.x1 - n.x0) * shape::slopeAt(0, n.bend);
+            l.nextSlope = n.startSlope;
         }
         return l;
     }

@@ -111,5 +111,6 @@ private:
     Curve before;
     juce::Point<float> start;
     double from = 0, to = 0, anchor = 0, lastPaint = -1;
+    ui::Shown shown;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CurveView)
 };

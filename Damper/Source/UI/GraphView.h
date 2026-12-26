@@ -15,7 +15,7 @@ public:
     void mouseExit(const juce::MouseEvent &) override { over = -1; }
     void mouseDoubleClick(const juce::MouseEvent &) override;
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &) override;
-    void refresh(); // reads the meters and repaints
+    void refresh(); // reads the meters, and repaints if anything moved
     int selected() const { return chosen; }
     void select(int band);
     void remove(int band);
@@ -39,4 +39,5 @@ private:
     std::array<float, damper::gridSize> level{}, cut{};
     std::array<float, damper::gridSize> peak{};
     juce::uint32 lastWheel = 0;
+    ui::Shown shown;
 };

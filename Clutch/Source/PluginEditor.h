@@ -35,5 +35,6 @@ private:
     ui::Switch timeOn, volumeOn, bypass;
     ui::Choice slots;
     ui::Knob timeSmooth, lows, amount, volumeSmooth, mix, nudge;
+    ui::Shown shown;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ClutchEditor)
 };

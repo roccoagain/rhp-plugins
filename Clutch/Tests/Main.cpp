@@ -422,6 +422,36 @@ static void position() {
     }
 }
 
+static void keepLows() {
+    std::cout << "Keep lows\n";
+    // A steady low tone holds nothing up high, so whatever is there comes from moving the knob.
+    auto t = tone(100, 3);
+    Rig r;
+    r.set("lows", 60);
+    for (int i = 0; i + 512 <= t.getNumSamples(); i += 512) {
+        r.set("lows", 230 - 170 * (float)std::cos(tau * i / 16000.0));
+        r.run(t, i, 512, 512);
+    }
+    Buf late(2, 90000);
+    for (int c = 0; c < 2; ++c)
+        late.copyFrom(c, 0, t, c, 50000, 90000);
+    const double dirt = bandDb(spectrum(late, 4096), fs, 3000, 20000);
+    check(dirt < -88, "moving the knob adds no crackle (" + juce::String(dirt, 1) + " dB)");
+}
+
+static void restarts() {
+    std::cout << "Starting again\n";
+    Rig r;
+    r.use(preset("Half-Time 1 Bar"));
+    auto loud = tone(300, 4);
+    r.run(loud);
+    r.p.reset();
+    r.head.ppq = 2;
+    auto quiet = silence(4);
+    r.run(quiet);
+    check(quiet.getMagnitude(0, quiet.getNumSamples()) == 0, "nothing from before a reset is ever heard again");
+}
+
 static void slots() {
     section("Eight patterns");
     auto fill = [](ClutchProcessor &p) {
@@ -770,6 +800,18 @@ static void plugin() {
         }
         check(ok, "every control is inside the window, and none overlap");
     }
+    repaints(ed, 0.2);
+    check(repaints(ed, 0.5) == 0, "it does not redraw while nothing changes");
+    {
+        auto playing = beat(0.3);
+        r.run(playing);
+        check(repaints(ed, 0.2) > 0, "it redraws when something does");
+        r.head.playing = false;
+        r.run(playing);
+        r.head.playing = true;
+        r.head.ppq = 0;
+        r.p.reset();
+    }
     auto points = [&](bool vol) {
         const auto q = r.p.pattern();
         return vol ? q.volume.points : q.time.points;
@@ -965,6 +1007,8 @@ int main(int argc, char **argv) {
     for (auto [n, f] : {std::pair{"curves", &curves},
                         {"engine", engine},
                         {"slots", slots},
+                        {"lows", keepLows},
+                        {"restarts", restarts},
                         {"position", position},
                         {"presets", presetChecks},
                         {"sound", presetSound},

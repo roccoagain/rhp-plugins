@@ -49,6 +49,18 @@ static void peakChecks() {
     Rig q;
     q.run(m);
     check(near(q.p.meter.peak, truePeakDb(m), 0.15), "music: " + n1(q.p.meter.peak) + ", wanted " + n1(truePeakDb(m)));
+    // The meter skips work where no new peak is possible. That must never miss one.
+    dsp::TruePeak every, skipping;
+    double most = 0, found = 0;
+    bool same = true;
+    auto rising = noise(3, 0.5f);
+    rising.applyGainRamp(0, rising.getNumSamples(), 0.1f, 1);
+    for (int i = 0; i < rising.getNumSamples(); ++i) {
+        most = std::max(most, every.tick(rising.getSample(0, i)));
+        found = std::max(found, skipping.tick(rising.getSample(0, i), found));
+        same &= most == found;
+    }
+    check(same && most > 0.3, "skipping what cannot be a new peak gives the same reading");
     auto loud = tone(997, 1, 2);
     Rig o;
     o.run(loud);
@@ -190,6 +202,12 @@ static void window() {
     auto &again = dynamic_cast<TelemetryEditor &>(*own);
     check(again.tabs[1].getToggleState(), "the tab stays when the window is closed and opened");
     again.show(0);
+    r.process(silence(15));
+    for (int i = 0; i < 200; ++i)
+        again.tick();
+    check(repaints(again, 0.5) == 0, "it does not redraw during silence");
+    r.process(tone(300, 0.2));
+    check(repaints(again, 0.2) > 0, "it redraws when there is sound");
     again.setSize(808, 1040);
     ms([&] { snapshot(again, 1); });
     const double t = ms([&] { snapshot(again, 1); });

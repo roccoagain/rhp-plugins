@@ -221,5 +221,7 @@ void DamperEditor::tick() {
         else if (p.sidechainQuietFor > 3)
             notice = "The sidechain is silent";
     }
-    body.repaint();
+    // Everything else redraws itself.
+    if (shown.changed(notice, shownBand))
+        body.repaint();
 }

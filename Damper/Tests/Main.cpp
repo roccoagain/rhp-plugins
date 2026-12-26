@@ -97,6 +97,35 @@ static void engineChecks() {
         check(finite(go({}, bad)), m + "recovers from bad samples");
         check(go({{"depth", 100}, {"mode", 1}}, silence(1)).getMagnitude(0, 48000) < 1e-9, m + "silence stays silent");
     }
+    // Nothing is worked out during silence. What comes after it must sound as it does on a fresh start.
+    for (int live : {0, 1}) {
+        const auto burst = make(fs, 0.512, 2, [](double t, int c) { return 0.4f * hits(t, 0.2, c ? 900 : 700); });
+        Buf twice(2, 5 * 24576);
+        twice.clear();
+        for (int c = 0; c < 2; ++c)
+            for (int at : {0, 3 * 24576})
+                twice.copyFrom(c, at, burst, c, 0, 24576);
+        Rig r(fs);
+        r.set("live", (float)live);
+        r.set("depth", 90);
+        const auto out = r.process(twice);
+        float apart = 0;
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < 2 * 24576; ++i)
+                apart = std::max(apart, std::abs(out.getSample(c, i) - out.getSample(c, i + 3 * 24576)));
+        const juce::String m = live ? "No latency: " : "Normal: ";
+        check(apart < 1e-6f, m + "sound after a silence is treated like the first (" + juce::String(apart, 9) + ")");
+        check(out.getMagnitude(2 * 24576, 24576) == 0, m + "a long silence is exactly silent");
+    }
+    {
+        double e = 0, l = 0;
+        for (double x = -80; x < 80; x += 0.0137)
+            e = std::max(e, std::abs(dsp::fastExp((float)x) / std::exp((double)(float)x) - 1));
+        for (double x = 1e-13; x < 1e13; x *= 1.00137)
+            l = std::max(l, std::abs(dsp::fastLog((float)x) - std::log((double)(float)x)));
+        check(e < 3e-7 && l < 3e-6, "fast exp and log agree with the exact ones (" + juce::String(e * 1e7, 1) +
+                                        "e-7, " + juce::String(l * 1e7, 1) + "e-7)");
+    }
     // The first beat of a song must not be faded in, at the start or after the host resets.
     for (int live : {0, 1}) {
         Rig r(fs);
@@ -468,6 +497,15 @@ static void window() {
     auto &ed = dynamic_cast<DamperEditor &>(*own);
     auto &g = ed.graphForTest();
     const auto a = g.nodeAt(1);
+    auto nothing = silence(1);
+    r.run(nothing, 512);
+    // Long enough for the drawn peaks to fall back.
+    for (int i = 0; i < 300; ++i)
+        ed.tick();
+    check(repaints(ed, 0.5) == 0, "it does not redraw while nothing changes");
+    r.set("maxcut", 30);
+    check(repaints(ed, 0.2) > 0, "it redraws when something does");
+    r.set("maxcut", 18);
     drag(g, a, a + juce::Point<float>(60, -50));
     check(r.p.value("b2hz") > 3300 && r.p.value("b2db") > 3, "dragging a square moves the band");
     r.p.undo();

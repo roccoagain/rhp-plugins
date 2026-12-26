@@ -23,5 +23,6 @@ private:
     TelemetryProcessor &p;
     int seen = 0;
     float bars[2]{};
+    ui::Shown shown;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TelemetryEditor)
 };

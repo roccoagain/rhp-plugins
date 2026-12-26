@@ -33,6 +33,7 @@ private:
     juce::Slider bandSliders[4];
     std::unique_ptr<ui::State::SliderAttachment> bandLinks[4];
     int shownBand = -2;
+    ui::Shown shown;
     juce::String notice; // at the top, only when something needs saying
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DamperEditor)
 };
