@@ -1,0 +1,97 @@
+# Builds and tests the plugins on a Mac, then makes the installer and tries it.
+# The installer is under Artifacts on the run's page. release.yml runs this too, for a tag.
+name: macOS
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PLUGINVAL: https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
+
+jobs:
+  build:
+    name: ${{ matrix.plugin }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [Clutch, Damper, Telemetry]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Build
+        working-directory: ${{ matrix.plugin }}
+        run: |
+          command -v ninja || brew install ninja
+          cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target ${{ matrix.plugin }}_AU ${{ matrix.plugin }}Tests
+      - name: Test
+        run: ${{ matrix.plugin }}/run_tests.sh
+      - name: Picture the window
+        if: ${{ !cancelled() }}
+        run: ${{ matrix.plugin }}/snapshot.sh
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: macos-picture-${{ matrix.plugin }}
+          path: ${{ matrix.plugin }}/Previews
+      # In a tar, because artifacts lose the mark that lets a file run.
+      - run: tar -cf ${{ matrix.plugin }}.tar -C ${{ matrix.plugin }}/build/${{ matrix.plugin }}_artefacts/Release/AU ${{ matrix.plugin }}.component
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-au-${{ matrix.plugin }}
+          path: ${{ matrix.plugin }}.tar
+          if-no-files-found: error
+
+  installer:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: macos-au-*
+          merge-multiple: true
+          path: build/au
+      - name: Make the installer
+        run: |
+          for f in build/au/*.tar; do tar -xf "$f" -C build/au; done
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version="dev-${GITHUB_SHA:0:7}"; fi
+          Installer/macos.sh "$version" build/au
+      # auval is Apple's own check. pluginval loads each plugin as a DAW would, opens its window, plays through it and saves and restores it.
+      - name: Install and check in a host
+        run: |
+          curl -fsSL "$PLUGINVAL" -o build/pluginval.zip
+          mkdir build/pluginval; ditto -xk build/pluginval.zip build/pluginval
+          folder="$HOME/Library/Audio/Plug-Ins/Components"
+          # Twice, because the second time replaces an installed version. The extra file shows whether the old one goes first.
+          installer -pkg build/RHP-Plugins-macOS-*.pkg -target CurrentUserHomeDirectory
+          touch "$folder/Damper.component/Contents/Resources/old"
+          installer -pkg build/RHP-Plugins-macOS-*.pkg -target CurrentUserHomeDirectory
+          [ ! -e "$folder/Damper.component/Contents/Resources/old" ] || { echo "The old Damper was not replaced"; exit 1; }
+          killall -9 AudioComponentRegistrar || true
+          for name in Clutch Damper Telemetry; do
+            plugin="$folder/$name.component"
+            codesign --verify --strict "$plugin"
+            [ "$(stat -f %Su "$plugin")" = "$USER" ] || { echo "$name belongs to someone else"; exit 1; }
+            code() { plutil -extract "AudioComponents.0.$1" raw "$plugin/Contents/Info.plist"; }
+            auval -v "$(code type)" "$(code subtype)" "$(code manufacturer)" > "build/$name.txt" 2>&1 || { cat "build/$name.txt"; echo "$name failed in auval"; exit 1; }
+            tail -5 "build/$name.txt"
+            build/pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 8 --timeout-ms 300000 --validate "$plugin" > "build/$name.txt" 2>&1 || { cat "build/$name.txt"; echo "$name failed in pluginval"; exit 1; }
+            tail -5 "build/$name.txt"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-installer
+          path: build/RHP-Plugins-macOS-*.pkg
+          if-no-files-found: error
