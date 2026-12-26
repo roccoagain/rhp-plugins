@@ -88,7 +88,7 @@ void TelemetryEditor::tick() {
         body.repaint();
 }
 void TelemetryEditor::draw(juce::Graphics &g) {
-    ::draw::put(g, "Telemetry", {18, 10, 220, 34}, Look::figures(25), col::text, juce::Justification::centredLeft);
+    ::draw::title(g, "Telemetry");
     if (p.tab == 0)
         drawLoudness(g);
     else

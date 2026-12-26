@@ -57,4 +57,8 @@ void countdown(juce::Graphics &, juce::Point<float> centre, float radius, float 
                const juce::String &small, bool bright); // time left, as a dial that fills while something listens
 void put(juce::Graphics &, const juce::String &, juce::Rectangle<float>, juce::Font, juce::Colour,
          juce::Justification = juce::Justification::centred);
+// The company's logo: the imaginary axis, and two poles in the right half of the plane. Logo/logo.svg is the same
+// shape.
+void logo(juce::Graphics &, juce::Rectangle<float>);
+void title(juce::Graphics &, const juce::String &name); // the logo and the plugin's name, at the top left of a window
 } // namespace draw

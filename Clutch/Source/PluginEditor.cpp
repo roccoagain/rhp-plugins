@@ -161,7 +161,7 @@ int ClutchEditor::builtInNow() const {
 }
 // Layout and painting
 void ClutchEditor::layout() {
-    presetBar.setBounds(128, 12, 480, 30);
+    presetBar.setBounds(152, 12, 456, 30);
     bypass.setBounds(W - 90, 12, 74, 30);
 
     int x = drawBox.getX();
@@ -198,9 +198,7 @@ void ClutchEditor::layout() {
                             row.getCentreY() - kh / 2, kw, kh);
 }
 void ClutchEditor::draw(juce::Graphics &g) {
-    g.setColour(col::text);
-    g.setFont(Look::figures(25));
-    g.drawText("Clutch", 18, 10, 106, 34, juce::Justification::left);
+    ::draw::title(g, "Clutch");
     g.setColour(col::dim);
     g.setFont(Look::text(theme::labelText));
     g.drawText("Pattern", slots.getBounds().translated(0, -24).withHeight(20), juce::Justification::centred);

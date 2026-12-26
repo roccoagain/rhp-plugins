@@ -1,3 +1,5 @@
+<img src="Logo/logo.svg" width="96" alt="Right Half-Plane logo: a vertical axis with a pink half circle to its right, and two poles cut out of it">
+
 # Right Half-Plane plugins
 
 Audio plugins for macOS on Apple Silicon, built with [JUCE](https://juce.com).
@@ -43,3 +45,7 @@ To install only one, without updating, run its own script from the code's folder
 They install for your user only, as Audio Units in `~/Library/Audio/Plug-Ins/Components`. Restart your DAW and look under Right Half-Plane. If one doesn't show up, rescan plugins in your DAW's settings.
 
 To uninstall a plugin, delete its file from that folder.
+
+## License
+
+[GNU AGPL v3](LICENSE). JUCE and the bundled Geist Mono font have their own licenses.

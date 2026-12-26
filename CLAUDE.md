@@ -44,7 +44,7 @@ Settled with them in December 2026. Every plugin follows it. Copy `Damper/Source
 **Layout**
 - No outlines or boxes around graphs, knobs or groups, and no divider lines. Things sit straight on the window, separated by space.
 - Compact: the same margin on all sides, no empty strips, graphs only as tall as they need.
-- Title at the top left, presets next to it, buttons for the whole plugin (Bypass) at the top right. Presets are chosen nowhere else.
+- Logo and title at the top left (`draw::title`), presets next to it, buttons for the whole plugin (Bypass) at the top right. Presets are chosen nowhere else.
 - Knobs in one evenly spaced row along the bottom, related ones next to each other. If one or two matter most, they are bigger and come first (Depth in Damper). The rest are all the same size.
 - Other buttons go beside what they act on, never under only some of the knobs. Restart in Telemetry sits under the reading it clears.
 - Two separate jobs in one plugin go in tabs, not side by side.
@@ -64,7 +64,7 @@ This is only the map: the headers are short and commented, so read one before us
 
 **`UI/`: the look.** One edit changes every plugin, so a plugin never contains its own colour, font name or shared line width.
 - `Theme.h`: every colour (`col::`), size and line width (`theme::`). `col::ion` is the accent.
-- `Look.h`: draws standard JUCE controls. `Look::text` is for words, `Look::figures` for numbers and titles. `draw::` has shapes for custom drawing, such as `segments` (bars), `node`, `glow`, `countdown` and `put` (text).
+- `Look.h`: draws standard JUCE controls. `Look::text` is for words, `Look::figures` for numbers and titles. `draw::` has shapes for custom drawing, such as `segments` (bars), `node`, `glow`, `countdown`, `put` (text), `logo` and `title`.
 - `Widgets.h`: `ui::Window` (scales from a design size: `add` children, override `layout()` and `draw()`, call `open()` last), `ui::Knob`, `ui::Switch`, `ui::Menu`, `ui::Choice`, `ui::PresetBar`. Give every control a `help (component, "text")`: it isn't shown, but screen readers use it.
 - `ui::Shown` (in `Widgets.h`): tells whether anything on screen changed. Every timer that redraws asks it first, so a window with nothing happening costs nothing. When `paint` starts using something new, add it there too, or it will not show.
 - `Dial.h`: the round loudness display and coloured waveforms.

@@ -306,3 +306,34 @@ void Look::drawComboBox(juce::Graphics &g, int w, int h, bool, int, int, int, in
     well(g, juce::Rectangle<int>(w, h).toFloat(), over, b.hasKeyboardFocus(true));
     chevron(g, {(float)w - 17, (float)h / 2}, juce::MathConstants<float>::halfPi, over ? col::ion : col::keyText);
 }
+
+void draw::logo(juce::Graphics &g, juce::Rectangle<float> r) {
+    // Drawn 56 wide and 88 high, then scaled to fit.
+    const auto fit = juce::RectanglePlacement(juce::RectanglePlacement::centred).getTransformToFit({0, 0, 56, 88}, r);
+    juce::Path axis, half, edge, lines, poles;
+    axis.addRoundedRectangle(0.f, 0.f, 7.f, 88.f, 3.5f);
+    half.startNewSubPath(15, 6);
+    half.addCentredArc(15, 44, 38, 38, 0, 0, juce::MathConstants<float>::pi);
+    half.closeSubPath();
+    juce::PathStrokeType(5, juce::PathStrokeType::curved).createStrokedPath(edge, half);
+    for (const float y : {28.5f, 59.5f}) {
+        lines.startNewSubPath(24, y - 7);
+        lines.lineTo(38, y + 7);
+        lines.startNewSubPath(38, y - 7);
+        lines.lineTo(24, y + 7);
+    }
+    // Outlined before scaling, so the crosses get thinner along with the rest.
+    juce::PathStrokeType(8, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)
+        .createStrokedPath(poles, lines);
+    g.setColour(col::line);
+    g.fillPath(axis, fit);
+    g.setColour(col::ion);
+    g.fillPath(half, fit);
+    g.fillPath(edge, fit);
+    g.setColour(col::ground);
+    g.fillPath(poles, fit);
+}
+void draw::title(juce::Graphics &g, const juce::String &name) {
+    logo(g, {18, 15, 15, 24});
+    put(g, name, {42, 10, 170, 34}, Look::figures(25), col::text, juce::Justification::centredLeft);
+}

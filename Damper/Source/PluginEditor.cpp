@@ -131,7 +131,7 @@ void DamperEditor::showBand() {
 
 // Layout and painting
 void DamperEditor::layout() {
-    presets.setBounds(128, 12, 480, 30);
+    presets.setBounds(152, 12, 456, 30);
     graph.setBounds(4, 50, W - 8, 284);
     type.setBounds(90, 356, 116, 28);
     removeBtn.setBounds(1030, 356, 74, 28);
@@ -175,9 +175,7 @@ void DamperEditor::draw(juce::Graphics &g) {
         g.setFont(Look::text(size, bold));
         g.drawText(s, x, y, w, h, j, true);
     };
-    g.setColour(col::text);
-    g.setFont(Look::figures(25));
-    g.drawText("Damper", 18, 10, 106, 34, J::left);
+    ::draw::title(g, "Damper");
     if (shownBand >= 0) {
         text("Band " + juce::String(shownBand + 1), 18, 356, 70, 28, 15, col::ion, true);
         int i = 0;
