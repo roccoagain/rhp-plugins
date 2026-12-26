@@ -2,7 +2,7 @@
 
 # Right Half-Plane plugins
 
-Audio plugins for macOS on Apple Silicon, built with [JUCE](https://juce.com).
+Audio plugins for macOS on Apple Silicon and for Windows, built with [JUCE](https://juce.com).
 
 ## Damper
 
@@ -22,7 +22,17 @@ Shows a track's loudness, true peak, key and BPM without touching the sound. Key
 
 <img src="Screenshots/telemetry-loudness.png" width="395" alt="Telemetry's Loudness tab: a round waveform display with the LUFS reading in the middle"> <img src="Screenshots/telemetry-key.png" width="395" alt="Telemetry's Key and BPM tab: a ring of the twelve notes with the key in the middle and the tempo below">
 
-## Building and installing
+## Installing on Windows
+
+You need 64-bit Windows 10 or later and a DAW that takes VST3 plugins.
+
+1. Download `RHP-Plugins-Windows` from [Releases](https://github.com/roccoagain/rhp-plugins/releases) and run it.
+2. The installer isn't signed, so Windows may say it protected your PC. Choose **More info**, then **Run anyway**.
+3. Restart your DAW and look under Right Half-Plane. If a plugin doesn't show up, rescan plugins in your DAW's settings.
+
+To update, run the newer installer. To uninstall, use Windows' list of installed apps.
+
+## Building and installing on a Mac
 
 You need a Mac with Apple Silicon on macOS 26 or later, [Xcode](https://developer.apple.com/xcode/) and [Homebrew](https://brew.sh).
 

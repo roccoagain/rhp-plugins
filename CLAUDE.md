@@ -4,7 +4,8 @@ Audio plugins by Right Half-Plane, the user's company, built with JUCE. One fold
 
 - Everything shared is in `Common/`. Look there before writing a host, signal, meter, control or colour. If two plugins could use something, it belongs there.
 - `JUCE/` is a submodule pinned to a release. Never edit it. After cloning, run `git submodule update --init`.
-- AU on Apple Silicon is enough unless a plugin says otherwise.
+- On the Mac, AU on Apple Silicon is enough unless a plugin says otherwise. On Windows it is VST3.
+- Shared code has to build on both. Put Apple-only calls behind `#ifdef __APPLE__` with a version for everything else, and test both on the Mac (`Common/Dsp/Fir.h`).
 
 ## Working on a plugin
 Run these from the plugin's folder:
@@ -32,6 +33,8 @@ Run these from the plugin's folder:
 **Installing:** after changing a plugin's name, company or buses, raise `VERSION` in its `CMakeLists.txt` first, or macOS keeps showing the old details. Check with `auval -a`.
 
 **Files:** pictures go in `Previews/`, renders in `Renders/`, scratch in `build/tmp/`, all inside the plugin's folder and ignored by git. `Screenshots/` is for the README and is committed: when a window changes, copy its new picture there. `Backup/` holds copies from before git: don't add to it.
+
+**Windows:** nobody here has a Windows PC, so GitHub does it. `.github/workflows/windows.yml` builds, runs the tests, takes a picture of each window, makes the installer from `Installer/windows.iss`, installs it and checks the plugins in a host. Pictures and installer are under Artifacts on the run's page. A new plugin has to be added to both files. Pushing a `v*` tag puts the installer on a draft release, which the user publishes.
 
 ## How the user likes a window
 Settled with them in December 2026. Every plugin follows it. Copy `Damper/Source/PluginEditor.cpp` for a window with knobs and presets, Telemetry's for a display.
@@ -77,7 +80,7 @@ This is only the map: the headers are short and commented, so read one before us
 
 Controls make undo steps by themselves. In code, hold `const auto both = p.step();` while setting several parameters, and call `checkpoint()` before changing the document.
 
-**`Dsp/`: for use inside plugins**, `namespace dsp`. `Metering.h` has loudness, true peak and band peaks; `Notes.h` has notes, keys and scales, `Fast.h` has quick `exp` and `log` for long loops. A plugin's own DSP goes in a namespace named after the plugin.
+**`Dsp/`: for use inside plugins**, `namespace dsp`. `Metering.h` has loudness, true peak and band peaks; `Notes.h` has notes, keys and scales, `Fast.h` has quick `exp` and `log` for long loops, `Fir.h` filters with an FIR. A plugin's own DSP goes in a namespace named after the plugin.
 
 **`Kit/`: for tests**, `namespace kit`.
 - `Kit.h`: `check` / `section` / `summary`, a `Host` that runs a processor with no DAW, test signals, measurements, and window tools (`snapshot`, `click`, `drag`, `countPixels`, `repaints`). `Host::set` takes the parameter's own units. To change the buses before the plugin starts, construct the host with `start = false`, then call `layout` and `prepare`.
