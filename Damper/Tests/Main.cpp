@@ -689,14 +689,19 @@ static void window() {
 
 static void cpu() {
     kit::section("CPU");
+#if JUCE_MAC
+    const double limit = 10;
+#else
+    const double limit = 20; // GitHub's shared computers are several times slower than a Mac
+#endif
     for (double rate : {48000.0, 96000.0})
         for (int live : {0, 1}) {
             Rig r(rate);
             r.set("live", (float)live);
             auto x = music(rate, 10, 0.5f);
             const double c = cpuPercent(10, [&] { r.run(x, 128); });
-            check(c < 10, juce::String(rate / 1000, 0) + "k " + (live ? "no latency" : "normal") + ": " + n1(c) +
-                              " % of one core");
+            check(c < limit, juce::String(rate / 1000, 0) + "k " + (live ? "no latency" : "normal") + ": " + n1(c) +
+                                 " % of one core");
         }
 }
 
