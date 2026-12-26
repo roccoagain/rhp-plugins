@@ -32,9 +32,21 @@ You need 64-bit Windows 10 or later and a DAW that takes VST3 plugins.
 
 To update, run the newer installer. To uninstall, use Windows' list of installed apps.
 
-## Building and installing on a Mac
+## Installing on a Mac
 
-You need a Mac with Apple Silicon on macOS 26 or later, [Xcode](https://developer.apple.com/xcode/) and [Homebrew](https://brew.sh).
+You need a Mac with Apple Silicon on macOS 26 or later, and a DAW that takes Audio Units.
+
+1. Download `RHP-Plugins-macOS` from [Releases](https://github.com/roccoagain/rhp-plugins/releases) and open it.
+2. The installer isn't signed, so macOS blocks it the first time. Go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
+3. Restart your DAW and look under Right Half-Plane. If a plugin doesn't show up, rescan plugins in your DAW's settings.
+
+They install for your user only, in `~/Library/Audio/Plug-Ins/Components`. To update, run the newer installer. To uninstall a plugin, delete its file from that folder.
+
+## Building on a Mac
+
+This is for working on the plugins, or for getting changes before they are released.
+
+You need the same Mac, with [Xcode](https://developer.apple.com/xcode/) and [Homebrew](https://brew.sh).
 
 Set up once. This also installs CMake and Ninja if they are missing:
 
@@ -52,9 +64,7 @@ rhp update
 
 To install only one, without updating, run its own script from the code's folder, such as `Damper/install.sh`. The first time, run `git submodule update --init` before it to get JUCE.
 
-They install for your user only, as Audio Units in `~/Library/Audio/Plug-Ins/Components`. Restart your DAW and look under Right Half-Plane. If one doesn't show up, rescan plugins in your DAW's settings.
-
-To uninstall a plugin, delete its file from that folder.
+They go in the same folder as the installer puts them, and replace what is there. Restart your DAW afterwards.
 
 ## License
 

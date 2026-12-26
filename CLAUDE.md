@@ -34,7 +34,11 @@ Run these from the plugin's folder:
 
 **Files:** pictures go in `Previews/`, renders in `Renders/`, scratch in `build/tmp/`, all inside the plugin's folder and ignored by git. `Screenshots/` is for the README and is committed: when a window changes, copy its new picture there. `Backup/` holds copies from before git: don't add to it.
 
-**Windows:** nobody here has a Windows PC, so GitHub does it. `.github/workflows/windows.yml` builds, runs the tests, takes a picture of each window, makes the installer from `Installer/windows.iss`, installs it and checks the plugins in a host. Pictures and installer are under Artifacts on the run's page. A new plugin has to be added to both files. Pushing a `v*` tag puts the installer on a draft release, which the user publishes.
+**Windows:** nobody here has a Windows PC, so GitHub does it. `.github/workflows/windows.yml` builds, runs the tests, takes a picture of each window, makes the installer from `Installer/windows.iss`, installs it and checks the plugins in a host. Pictures and installer are under Artifacts on the run's page. A new plugin has to be added to both files.
+
+**Mac installer:** `.github/workflows/macos.yml` does the same on a Mac, with `Installer/macos.sh`. It installs for the current user, in the same place as `./install.sh`. It isn't signed by Apple, so people have to allow it in System Settings. A new plugin has to be added to both files.
+
+**Releasing:** pushing a `v*` tag runs `release.yml`, which puts both installers on one draft release. The user publishes it.
 
 ## How the user likes a window
 Settled with them in December 2026. Every plugin follows it. Copy `Damper/Source/PluginEditor.cpp` for a window with knobs and presets, Telemetry's for a display.
