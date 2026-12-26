@@ -19,7 +19,7 @@ void TelemetryProcessor::prepareToPlay(double rate, int) {
 void TelemetryProcessor::run() {
     while (!threadShouldExit()) {
         analyser.work();
-        wait(50);
+        wait(20); // often enough for the hits to move smoothly
     }
 }
 // True for the block where the host goes from stopped to playing within the first beat of the song (or in a count-in

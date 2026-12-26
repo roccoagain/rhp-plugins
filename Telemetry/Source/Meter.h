@@ -8,10 +8,10 @@ struct Meter {
     std::atomic<float> integrated{-100}, shortTerm{-100}, momentary{-100}, maxShort{-100}, maxMomentary{-100},
         peak{-100};
 
-    // Recent level for the dial, a step every 1/30 s: peak of left, right, bass, mids, highs.
+    // Recent level for the dial, a step every 1/30 s: peak of left and right.
     static constexpr int kept = 512, shown = 400;
     static constexpr double stepsPerSecond = 30;
-    std::array<std::array<std::atomic<float>, 5>, kept> steps{};
+    std::array<std::array<std::atomic<float>, 2>, kept> steps{};
     std::atomic<int> next{0};
     float step(int ago, int what) const {
         return steps[(size_t)((next.load(std::memory_order_acquire) - 1 - ago + 2 * kept) % kept)][(size_t)what];
@@ -25,7 +25,6 @@ struct Meter {
     void prepare(double sr) {
         dsp::TruePeak::most(); // built here, not on the audio thread
         loud.prepare(sr);
-        split.prepare(sr);
         for (auto &t : tp)
             t.reset();
         hop = juce::roundToInt(sr / stepsPerSecond);
@@ -52,11 +51,8 @@ struct Meter {
             const double l = clean(left[i]), r = right ? clean(right[i]) : 0;
             loud.tick(l, r);
             top = std::max(top, tp[0].tick(l, std::max(top, highest)));
-            split.tick(0, l);
-            if (right) {
+            if (right)
                 top = std::max(top, tp[1].tick(r, std::max(top, highest)));
-                split.tick(1, r);
-            }
             now[0] = std::max(now[0], (float)std::abs(l));
             now[1] = std::max(now[1], (float)std::abs(right ? r : l));
             if (++count >= hop)
@@ -85,20 +81,16 @@ private:
             *a = -100;
     }
     void push() {
-        const auto b = split.take();
         const int w = next.load(std::memory_order_relaxed);
         auto &s = steps[(size_t)w];
         s[0] = now[0];
         s[1] = now[1];
-        for (size_t k = 0; k < 3; ++k)
-            s[k + 2] = b[k];
         next.store((w + 1) % kept, std::memory_order_release);
         now = {};
         count = 0;
     }
     dsp::Loudness loud;
     dsp::TruePeak tp[2];
-    dsp::BandPeaks split;
     std::array<float, 2> now{};
     int hop = 1600, count = 0;
     std::atomic<bool> wanted{false};

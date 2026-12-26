@@ -22,8 +22,7 @@ const C ground{0xff1b1e20},                       // behind everything
     sig{0xffffffff},                              // the sound itself
     hot{0xffff4da6},                              // the sound where it is being pushed
     limit{0xffffffff},                            // ceilings
-    soundFill{0xff3f494d}, soundLine{0xff7a8790}, // a spectrum behind other things
-    bass{0xfff01428}, mids{0xff10b848}, highs{0xff2458ff}; // coloured waveforms
+    soundFill{0xff3f494d}, soundLine{0xff7a8790}; // a spectrum behind other things
 } // namespace col
 
 namespace theme {

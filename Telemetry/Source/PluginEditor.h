@@ -3,7 +3,7 @@
 #include <Widgets.h>
 
 // The window, in two tabs. Loudness: a dial, six numbers, left and right level. Key & BPM: the key inside a ring of the
-// twelve notes, the tempo below it.
+// twelve notes, the tempo below it with the hits moving out from it.
 class TelemetryEditor : public ui::Window, private juce::Timer {
 public:
     explicit TelemetryEditor(TelemetryProcessor &);

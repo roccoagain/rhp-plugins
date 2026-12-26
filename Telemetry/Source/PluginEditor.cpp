@@ -5,6 +5,7 @@
 // Both tabs have the same shape: a circle, numbers under it, two thin bars along the bottom.
 static const juce::Point<float> centre{202, 208};
 static const juce::Rectangle<float> strips{18, 482, 368, 22};
+constexpr int hitsShown = 200; // two seconds
 
 // A thin bar with its label to the left.
 static void strip(juce::Graphics &g, int row, const char *name, float labelWidth, float amount, juce::Colour k) {
@@ -67,7 +68,7 @@ void TelemetryEditor::tick() {
     if (p.tab == 0) {
         const auto &m = p.meter;
         for (int i = 0; i < Meter::shown; ++i)
-            for (int k = 0; k < 5; ++k)
+            for (int k = 0; k < 2; ++k)
                 shown.add(m.step(i, k), 1e-4f);
         for (auto *v : {&m.integrated, &m.shortTerm, &m.momentary, &m.maxShort, &m.maxMomentary, &m.peak})
             shown.add(*v, 0.01f);
@@ -77,6 +78,8 @@ void TelemetryEditor::tick() {
         const auto &l = p.analyser;
         for (auto &n : l.notes)
             shown.add(n, 0.002f);
+        for (int i = 0; i < hitsShown; ++i)
+            shown.add(l.hit(i), 0.01f);
         for (auto *v : {&l.bpm, &l.keySure, &l.bpmSure})
             shown.add(*v, 0.005f);
         for (bool b : {l.minor.load(), l.heard >= l.keyWait, l.heard >= l.bpmWait})
@@ -102,11 +105,11 @@ void TelemetryEditor::drawLoudness(juce::Graphics &g) const {
     const float mid = 118, amp = 28;
     g.setColour(col::rule);
     ticks(g, c, mid - amp - 4, 120, 10, 4, 9);
+    // Quieter levels are drawn thicker than they are, so the ring has some body. Silence and full level stay the same.
+    auto thick = [&](int i, int side) { return std::pow(std::min(1.f, m.step(i, side)), 0.6f); };
     levelDial(
-        g, c, mid, amp, Meter::shown, [&](int i) { return std::min(1.f, m.step(i, 0)); },
-        [&](int i) { return std::min(1.f, m.step(i, 1)); },
-        [&](int i) { return std::array<float, 3>{m.step(i, 2), m.step(i, 3), m.step(i, 4)}; });
-    g.setColour(col::ion);
+        g, c, mid, amp, Meter::shown, [&](int i) { return thick(i, 0); }, [&](int i) { return thick(i, 1); }, col::ion);
+    g.setColour(col::text);
     g.fillRoundedRectangle(c.x - 1, c.y - mid - amp - 4, 2.f, 2 * amp + 8, 1);
     put(g, levelText(whole), {c.x - 80, c.y - 46, 160, 54}, Look::figures(54), col::text);
     put(g, "LUFS", {c.x - 40, c.y + 11, 80, 17}, Look::text(13), col::dim);
@@ -178,18 +181,20 @@ void TelemetryEditor::drawKey(juce::Graphics &g) const {
             put(g, "or " + keyName(other % 12, other >= 12), {c.x - 80, c.y + 41, 160, 16}, Look::text(13), col::dim);
     }
 
-    // Half and double stand on the same line as the tempo itself.
-    auto number = [&](float x, float width, float y, float size, float v, const char *name, juce::Colour k) {
-        put(g, v > 0 ? juce::String(v, 1) : juce::String("--"), {x - width / 2, y - 27, width, 54}, Look::figures(size),
-            k);
-        put(g, name, {x - width / 2, 436, width, 16}, Look::text(12.5f), col::dim);
-    };
     const bool none = bpm <= 0;
-    number(c.x, 180, 404, 54, bpm, none && heard >= l.bpmWait ? "no steady beat" : "BPM", none ? col::dim : col::text);
-    if (!none) {
-        number(18 + 60, 120, 414.f, 20, bpm / 2, "Half", col::dim);
-        number(386 - 60, 120, 414.f, 20, bpm * 2, "Double", col::dim);
-    }
+    put(g, none ? juce::String("--") : juce::String(bpm, 1), {c.x - 90, 377, 180, 54}, Look::figures(54),
+        none ? col::dim : col::text);
+    put(g, none && heard >= l.bpmWait ? "no steady beat" : "BPM", {c.x - 90, 436, 180, 16}, Look::text(12.5f),
+        col::dim);
+    // Every hit starts at the tempo and moves outwards, fading, so a steady beat is evenly spaced.
+    for (int i = 0; i < hitsShown; ++i)
+        if (const float hit = l.hit(i); hit > 0) {
+            const float age = (float)i / hitsShown, away = 76 + 108 * age, high = 6 + 34 * hit;
+            g.setColour(col::ion.withAlpha(1 - age));
+            for (float side : {-1.f, 1.f})
+                g.fillRoundedRectangle(juce::Rectangle<float>(4, high).withCentre({c.x + side * (away - 2), 404.5f}),
+                                       2);
+        }
     // Grey, because they say how far to trust the readings and are not readings themselves.
     strip(g, 0, "Key certainty", 112, l.keySure, col::dim);
     strip(g, 1, "BPM certainty", 112, l.bpmSure, col::dim);

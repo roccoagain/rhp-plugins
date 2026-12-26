@@ -130,7 +130,7 @@ static void tempoChecks() {
         auto b = beat(20, bpm);
         r.run(b);
         const double got = r.l.bpm;
-        // Half and double are the same beat, and the window shows both
+        // Half and double are the same beat
         const bool ok = std::abs(got / bpm - 1) < 0.002 || std::abs(got * 2 / bpm - 1) < 0.002 ||
                         std::abs(got / 2 / bpm - 1) < 0.002;
         check(ok, juce::String(bpm, 1) + " bpm reads " + n1(got));
@@ -161,6 +161,36 @@ static void tempoChecks() {
     auto n = noise(20);
     r.run(n);
     check(juce::exactlyEqual(r.l.bpm.load(), 0.f), "nor does the kit's noise: " + n1(r.l.bpm));
+}
+
+// The hits the window shows beside the tempo.
+static void hitChecks() {
+    kit::section("Hits");
+    auto found = [](Listener &r) {
+        std::vector<int> at;
+        for (int i = 0; i < 200; ++i)
+            if (r.l.hit(i) > 0)
+                at.push_back(i);
+        return at;
+    };
+    for (double rate : {44100., 48000., 96000.}) {
+        Listener r(rate);
+        r.process(make(rate, 10, 2, [](double t, int) {
+            const double u = std::fmod(t, 0.4);
+            return (float)(0.5 * std::sin(tau * 60 * u) * std::exp(-u * 20));
+        }));
+        const auto at = found(r);
+        bool even = at.size() == 5;
+        for (size_t i = 1; i < at.size(); ++i)
+            even &= std::abs(at[i] - at[i - 1] - 40) <= 1;
+        check(even && at[0] <= 40, juce::String(rate / 1000, 1) + "k: a kick every 0.4 s is " +
+                                       juce::String((int)at.size()) + " even hits in 2 s");
+        r.process(silence(3, rate));
+        check(found(r).empty(), "they move out of sight in silence");
+    }
+    Listener r;
+    r.process(tone(220, 10, 0.3f));
+    check(found(r).empty(), "a held note has none: " + juce::String((int)found(r).size()));
 }
 
 static void keyChecks() {

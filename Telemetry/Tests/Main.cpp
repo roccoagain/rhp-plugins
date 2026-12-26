@@ -170,14 +170,14 @@ static void window() {
     std::unique_ptr<juce::AudioProcessorEditor> own(r.p.createEditor());
     auto &ed = dynamic_cast<TelemetryEditor &>(*own);
     const juce::Rectangle<int> dial(40, 58, 324, 300), bars(38, 480, 348, 26);
-    auto red = [&] { return countPixels(snapshot(ed, 1), dial, like(col::bass)); };
+    auto wave = [&] { return countPixels(snapshot(ed, 1), dial, like(col::ion)); };
     auto lit = [&] { return countPixels(snapshot(ed, 1), bars, like(col::ion)); };
-    check(red() == 0 && lit() == 0, "empty before any sound");
-    auto bass = tone(60, 14, 0.7f);
-    play(ed, r, bass);
-    const int reds = red(), lights = lit();
-    check(reds > 1000 && lights > 400,
-          "bass fills the ring red (" + juce::String(reds) + "), bars light up (" + juce::String(lights) + ")");
+    check(wave() == 0 && lit() == 0, "empty before any sound");
+    auto sound = tone(60, 14, 0.7f);
+    play(ed, r, sound);
+    const int waves = wave(), lights = lit();
+    check(waves > 1000 && lights > 400,
+          "sound fills the ring (" + juce::String(waves) + "), bars light up (" + juce::String(lights) + ")");
     const juce::Rectangle<int> ring(70, 76, 264, 264), number(112, 380, 180, 50);
     auto noteBars = [&](TelemetryEditor &e) { return countPixels(snapshot(e, 1), ring, like(col::ion)); };
     auto tempo = [&](TelemetryEditor &e) { return countPixels(snapshot(e, 1), number, like(col::text)); };
@@ -193,6 +193,11 @@ static void window() {
         check(noteBars(e) == 0 && tempo(e) == 0, "no key or tempo before any sound");
         l.process(chords(9, true, 16));
         const int lights2 = noteBars(e), digits = tempo(e);
+        const auto after = snapshot(e, 1);
+        const int left = countPixels(after, {18, 380, 110, 50}, like(col::ion)),
+                  right = countPixels(after, {276, 380, 110, 50}, like(col::ion));
+        check(left > 40 && right > 40,
+              "hits show on both sides of it (" + juce::String(left) + ", " + juce::String(right) + ")");
         check(lights2 > 1000 && digits > 300,
               "notes light the ring (" + juce::String(lights2) + "), the tempo shows (" + juce::String(digits) + ")");
     }
@@ -262,6 +267,7 @@ int main(int argc, char **argv) {
                         {"plugin", plugin},
                         {"start", songStart},
                         {"tempo", tempoChecks},
+                        {"hits", hitChecks},
                         {"key", keyChecks},
                         {"follow", followChecks},
                         {"listening", listeningChecks},

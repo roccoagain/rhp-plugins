@@ -70,7 +70,7 @@ This is only the map: the headers are short and commented, so read one before us
 - `Look.h`: draws standard JUCE controls. `Look::text` is for words, `Look::figures` for numbers and titles. `draw::` has shapes for custom drawing, such as `segments` (bars), `node`, `glow`, `countdown`, `put` (text), `logo` and `title`.
 - `Widgets.h`: `ui::Window` (scales from a design size: `add` children, override `layout()` and `draw()`, call `open()` last), `ui::Knob`, `ui::Switch`, `ui::Menu`, `ui::Choice`, `ui::PresetBar`. Give every control a `help (component, "text")`: it isn't shown, but screen readers use it.
 - `ui::Shown` (in `Widgets.h`): tells whether anything on screen changed. Every timer that redraws asks it first, so a window with nothing happening costs nothing. When `paint` starts using something new, add it there too, or it will not show.
-- `Dial.h`: the round loudness display and coloured waveforms.
+- `Dial.h`: the round loudness display.
 
 **`Plugin/`: processors**, `namespace rhp`. Derive from the first one that is enough:
 - `Basic`: saves nothing (Telemetry).
@@ -80,7 +80,7 @@ This is only the map: the headers are short and commented, so read one before us
 
 Controls make undo steps by themselves. In code, hold `const auto both = p.step();` while setting several parameters, and call `checkpoint()` before changing the document.
 
-**`Dsp/`: for use inside plugins**, `namespace dsp`. `Metering.h` has loudness, true peak and band peaks; `Notes.h` has notes, keys and scales, `Fast.h` has quick `exp` and `log` for long loops, `Fir.h` filters with an FIR. A plugin's own DSP goes in a namespace named after the plugin.
+**`Dsp/`: for use inside plugins**, `namespace dsp`. `Metering.h` has loudness and true peak; `Notes.h` has notes, keys and scales, `Fast.h` has quick `exp` and `log` for long loops, `Fir.h` filters with an FIR. A plugin's own DSP goes in a namespace named after the plugin.
 
 **`Kit/`: for tests**, `namespace kit`.
 - `Kit.h`: `check` / `section` / `summary`, a `Host` that runs a processor with no DAW, test signals, measurements, and window tools (`snapshot`, `click`, `drag`, `countPixels`, `repaints`). `Host::set` takes the parameter's own units. To change the buses before the plugin starts, construct the host with `start = false`, then call `layout` and `prepare`.

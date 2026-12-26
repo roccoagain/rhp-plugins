@@ -82,64 +82,6 @@ struct TruePeak {
     }
 };
 
-// Peak level of bass, mids and highs, for colouring waveforms. It only listens; the sound never passes through it.
-struct BandPeaks {
-    static constexpr double lowTop = 150, midTop = 2500;
-    struct Cut { // 12 dB/oct, trapezoidal state-variable (A. Simper topology)
-        double a1 = 1, a2 = 0, a3 = 0, m0 = 1, m1 = 0, m2 = 0;
-        void set(bool keepHighs, double f, double sr) {
-            const double g = std::tan(juce::MathConstants<double>::pi * std::min(f, sr * 0.49) / sr), k = 1 / 0.7071;
-            m0 = keepHighs ? 1 : 0;
-            m1 = keepHighs ? -k : 0;
-            m2 = keepHighs ? -1 : 1;
-            a1 = 1 / (1 + g * (g + k));
-            a2 = g * a1;
-            a3 = g * a2;
-        }
-    };
-    struct State {
-        double z1 = 0, z2 = 0;
-        inline double tick(const Cut &c, double x) {
-            const double v3 = x - z2, v1 = c.a1 * z1 + c.a2 * v3, v2 = z2 + c.a2 * z1 + c.a3 * v3;
-            z1 = 2 * v1 - z1;
-            z2 = 2 * v2 - z2;
-            return c.m0 * x + c.m1 * v1 + c.m2 * v2;
-        }
-    };
-    Cut lp, hp, mlo, mhi;
-    std::array<std::array<State, 2>, 2> lo{}, hi{}, ma{}, mb{};
-    std::array<float, 3> pk{};
-    void prepare(double sr) {
-        lp.set(false, lowTop, sr);
-        hp.set(true, midTop, sr);
-        mlo.set(true, lowTop, sr);
-        mhi.set(false, midTop, sr);
-        reset();
-    }
-    void reset() {
-        lo = {};
-        hi = {};
-        ma = {};
-        mb = {};
-        pk = {};
-    }
-    void tick(size_t ch, double x) {
-        const double l = lo[ch][1].tick(lp, lo[ch][0].tick(lp, x)), h = hi[ch][1].tick(hp, hi[ch][0].tick(hp, x)),
-                     m = mb[ch][1].tick(
-                         mhi, mb[ch][0].tick(
-                                  mhi, ma[ch][1].tick(mlo, ma[ch][0].tick(mlo, x)))); // filtered, not x - l - h: phase
-                                                                                      // shift would leak bass into it
-        pk[0] = std::max(pk[0], (float)std::abs(l));
-        pk[1] = std::max(pk[1], (float)std::abs(m));
-        pk[2] = std::max(pk[2], (float)std::abs(h));
-    }
-    std::array<float, 3> take() {
-        const auto r = pk;
-        pk = {};
-        return r;
-    }
-};
-
 // ITU-R BS.1770 / EBU R128 loudness
 struct Loudness {
     struct Bq {

@@ -13,9 +13,12 @@ public:
     std::atomic<bool> minor{false};
     std::atomic<int> runnerUp{-1}; // the next best key when it is nearly as likely, + 12 for minor, or -1
     std::atomic<float> bpm{0};
-    std::atomic<float> keySure{0}, bpmSure{0};          // 0..1
-    std::atomic<float> heard{0};                        // seconds of sound since the last long silence
-    std::array<std::atomic<float>, 12> notes{};         // how much of each note there is, loudest = 1
+    std::atomic<float> keySure{0}, bpmSure{0};  // 0..1
+    std::atomic<float> heard{0};                // seconds of sound since the last long silence
+    std::array<std::atomic<float>, 12> notes{}; // how much of each note there is, loudest = 1
+    // How hard the sound hit i steps ago, 0..1, or 0 where nothing hit. There are 100 steps in a second.
+    float hit(int i) const { return hits[(size_t)((hitAt - 1 - i + 2 * hitsKept) % hitsKept)]; }
+    static constexpr int hitsKept = 256;
     static constexpr float keyWait = 1.5f, bpmWait = 3; // seconds of sound needed before the first reading
 
     void prepare(double sampleRate) {
@@ -68,6 +71,7 @@ private:
     static constexpr float quiet = 0.0005f; // -66 dB counts as silence
     // Seconds. Shorter follows a change sooner but flickers more: measure with "follow" before changing these.
     static constexpr double keyMemory = 10, beatMemory = 12;
+    static constexpr float faintest = 2; // a smaller rise than this is not a hit
     static float hann(int i, int n) {
         return 0.5f - 0.5f * std::cos(juce::MathConstants<float>::twoPi * (float)i / (float)n);
     }
@@ -119,6 +123,9 @@ private:
         chroma.fill(0);
         for (auto &n : notes)
             n = 0;
+        for (auto &h : hits)
+            h = 0;
+        hardest = 0;
         beatAt = beatCount = keyAt = keyCount = onsetAt = onsetCount = 0;
         tuneX = tuneY = 0;
         soundFrames = silentFrames = strength = 0;
@@ -180,10 +187,38 @@ private:
         onsets[(size_t)onsetAt] = onsetCount == 0 ? 0 : rise;
         onsetAt = (onsetAt + 1) % history;
         onsetCount = std::min(onsetCount + 1, history);
+        findHit();
         if (++sinceTempo >= (int)frameRate && heard >= bpmWait) {
             sinceTempo = 0;
             findTempo();
         }
+    }
+    // A hit is a step that rises above all its neighbours and well above the average around it. It takes the steps
+    // after it to know, so hits are found 30 ms late.
+    void findHit() {
+        constexpr int after = 3, around = 40;
+        auto ago = [&](int i) { return onsets[(size_t)((onsetAt - 1 - i + history) % history)]; };
+        float now = 0;
+        if (onsetCount > 2 * after) {
+            const int n = std::min(onsetCount, around);
+            float mean = 0;
+            bool top = true;
+            for (int i = 0; i < n; ++i)
+                mean += ago(i) / (float)n;
+            for (int i = 0; i <= 2 * after; ++i)
+                top &= ago(i) <= ago(after);
+            // One sound can rise twice, so the next hit has to wait a little.
+            for (int i = 0; i < 8; ++i)
+                top &= hit(i) <= 0;
+            const float over = ago(after) - mean;
+            hardest *= 0.998f; // halves in 3.5 s, so quiet parts show too
+            if (top && over > std::max(faintest, 0.15f * hardest)) {
+                hardest = std::max(hardest, over);
+                now = over / hardest;
+            }
+        }
+        hits[(size_t)hitAt.load()] = now;
+        hitAt = (hitAt + 1) % hitsKept;
     }
     float likeness(double lag) const { // the autocorrelation between two whole lags
         const int i = (int)lag;
@@ -412,4 +447,7 @@ private:
     double tuneX = 0, tuneY = 0, soundFrames = 0, silentFrames = 0;
     double strength = 0; // how hard the hits have been lately
     float peak = 0;
+    std::array<std::atomic<float>, hitsKept> hits{};
+    std::atomic<int> hitAt{0};
+    float hardest = 0; // the hardest hit lately
 };
