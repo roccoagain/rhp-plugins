@@ -4,7 +4,7 @@ Audio plugins by Right Half-Plane, the user's company, built with JUCE. One fold
 
 - Everything shared is in `Common/`. Look there before writing a host, signal, meter, control or colour. If two plugins could use something, it belongs there.
 - `JUCE/` is a submodule pinned to a release. Never edit it. After cloning, run `git submodule update --init`.
-- On the Mac, AU on Apple Silicon is enough unless a plugin says otherwise. On Windows it is VST3.
+- On the Mac, plugins are AU and VST3, on Apple Silicon only. On Windows they are VST3. `./install.sh` installs only the AU.
 - Shared code has to build on both. Put Apple-only calls behind `#ifdef __APPLE__` with a version for everything else, and test both on the Mac (`Common/Dsp/Fir.h`).
 
 ## Working on a plugin
