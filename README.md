@@ -34,7 +34,7 @@ To update, run the newer installer. To uninstall, use Windows' list of installed
 
 ## Installing on a Mac
 
-You need a Mac with Apple Silicon on macOS 26 or later, and a DAW that takes Audio Units or VST3 plugins.
+You need a Mac with Apple Silicon on macOS 15 or later, and a DAW that takes Audio Units or VST3 plugins.
 
 1. Download `RHP-Plugins-macOS` from [Releases](https://github.com/roccoagain/rhp-plugins/releases) and open it.
 2. The installer isn't signed, so macOS blocks it the first time. Go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
