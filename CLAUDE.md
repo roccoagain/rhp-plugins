@@ -36,7 +36,7 @@ Run these from the plugin's folder:
 
 **Windows:** nobody here has a Windows PC, so GitHub does it. `.github/workflows/windows.yml` builds, runs the tests, takes a picture of each window, makes the installer from `Installer/windows.iss`, installs it and checks the plugins in a host. Pictures and installer are under Artifacts on the run's page. A new plugin has to be added to both files.
 
-**Mac installer:** `.github/workflows/macos.yml` does the same on a Mac, with `Installer/macos.sh`. It installs for the current user, in the same place as `./install.sh`. It isn't signed by Apple, so people have to allow it in System Settings. A new plugin has to be added to both files.
+**Mac installer:** `.github/workflows/macos.yml` does the same on a Mac, with `Installer/macos.sh`, and tries the installer on the oldest macOS the plugins support as well as the newest. That oldest version is `PLUGIN_MACOS` in `Common/PluginKit.cmake`: change it in the workflow, `rhp` and the README too. It installs for the current user, in the same place as `./install.sh`. It isn't signed by Apple, so people have to allow it in System Settings. A new plugin has to be added to both files.
 
 **Releasing:** pushing a `v*` tag runs `release.yml`, which puts both installers on one draft release. The user publishes it.
 
