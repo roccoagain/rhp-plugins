@@ -751,7 +751,7 @@ int main(int argc, char **argv) {
         std::cout << savePng(snapshot(*ed), dir.getChildFile("Damper - " + name + ".png")).getFullPathName() << "\n";
         return 0;
     }
-    for (auto [n, f] : {std::pair{"engine", engineChecks},
+    for (auto [n, f] : {std::pair{"engine", &engineChecks},
                         {"bands", bandChecks},
                         {"sound", sound},
                         {"match", matchChecks},
