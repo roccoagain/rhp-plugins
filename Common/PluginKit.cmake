@@ -13,7 +13,8 @@
 # Both see the plugin's Source and Tests folders, its compile definitions, and KIT_PLUGIN_DIR = the plugin folder.
 set(PLUGIN_KIT_DIR "${CMAKE_CURRENT_LIST_DIR}")
 if(NOT PLUGIN_MACOS)
-    set(PLUGIN_MACOS 26.0)
+    # The oldest one GitHub has a Mac for, so the installer can be tried on it (.github/workflows/macos.yml).
+    set(PLUGIN_MACOS 15.0)
 endif()
 # FORCE: project() stores a value of its own, which would win over this one in build folders that already exist.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "${PLUGIN_MACOS}" CACHE STRING "" FORCE)

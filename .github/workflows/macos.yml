@@ -68,6 +68,27 @@ jobs:
           for f in build/au/*.tar; do tar -xf "$f" -C build/au; done
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version="dev-${GITHUB_SHA:0:7}"; fi
           Installer/macos.sh "$version" build/au
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-installer
+          path: build/RHP-Plugins-macOS-*.pkg
+          if-no-files-found: error
+
+  check:
+    name: check on ${{ matrix.mac }}
+    needs: installer
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest macOS the plugins support (PLUGIN_MACOS in Common/PluginKit.cmake), and the newest.
+        mac: [macos-15, macos-26]
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-installer
+          path: build
       # auval is Apple's own check. pluginval loads each plugin as a DAW would, opens its window, plays through it and saves and restores it.
       - name: Install and check in a host
         run: |
@@ -90,8 +111,3 @@ jobs:
             build/pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 8 --timeout-ms 300000 --validate "$plugin" > "build/$name.txt" 2>&1 || { cat "build/$name.txt"; echo "$name failed in pluginval"; exit 1; }
             tail -5 "build/$name.txt"
           done
-      - uses: actions/upload-artifact@v7
-        with:
-          name: macos-installer
-          path: build/RHP-Plugins-macOS-*.pkg
-          if-no-files-found: error

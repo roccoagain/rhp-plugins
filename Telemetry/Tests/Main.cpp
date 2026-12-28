@@ -262,7 +262,7 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
-    for (auto [n, f] : {std::pair{"loudness", loudnessChecks},
+    for (auto [n, f] : {std::pair{"loudness", &loudnessChecks},
                         {"peak", peakChecks},
                         {"plugin", plugin},
                         {"start", songStart},
