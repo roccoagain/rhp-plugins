@@ -33,7 +33,7 @@ jobs:
         run: |
           command -v ninja || brew install ninja
           cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --target ${{ matrix.plugin }}_AU ${{ matrix.plugin }}Tests
+          cmake --build build --target ${{ matrix.plugin }}_AU ${{ matrix.plugin }}_VST3 ${{ matrix.plugin }}Tests
       - name: Test
         run: ${{ matrix.plugin }}/run_tests.sh
       - name: Picture the window
@@ -45,10 +45,12 @@ jobs:
           name: macos-picture-${{ matrix.plugin }}
           path: ${{ matrix.plugin }}/Previews
       # In a tar, because artifacts lose the mark that lets a file run.
-      - run: tar -cf ${{ matrix.plugin }}.tar -C ${{ matrix.plugin }}/build/${{ matrix.plugin }}_artefacts/Release/AU ${{ matrix.plugin }}.component
+      - run: |
+          built="$PWD/${{ matrix.plugin }}/build/${{ matrix.plugin }}_artefacts/Release"
+          tar -cf ${{ matrix.plugin }}.tar -C "$built/AU" ${{ matrix.plugin }}.component -C "$built/VST3" ${{ matrix.plugin }}.vst3
       - uses: actions/upload-artifact@v7
         with:
-          name: macos-au-${{ matrix.plugin }}
+          name: macos-plugins-${{ matrix.plugin }}
           path: ${{ matrix.plugin }}.tar
           if-no-files-found: error
 
@@ -60,35 +62,39 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          pattern: macos-au-*
+          pattern: macos-plugins-*
           merge-multiple: true
-          path: build/au
+          path: build/plugins
       - name: Make the installer
         run: |
-          for f in build/au/*.tar; do tar -xf "$f" -C build/au; done
+          for f in build/plugins/*.tar; do tar -xf "$f" -C build/plugins; done
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version="dev-${GITHUB_SHA:0:7}"; fi
-          Installer/macos.sh "$version" build/au
+          Installer/macos.sh "$version" build/plugins
       # auval is Apple's own check. pluginval loads each plugin as a DAW would, opens its window, plays through it and saves and restores it.
       - name: Install and check in a host
         run: |
           curl -fsSL "$PLUGINVAL" -o build/pluginval.zip
           mkdir build/pluginval; ditto -xk build/pluginval.zip build/pluginval
-          folder="$HOME/Library/Audio/Plug-Ins/Components"
-          # Twice, because the second time replaces an installed version. The extra file shows whether the old one goes first.
+          folder="$HOME/Library/Audio/Plug-Ins"
+          # Twice, because the second time replaces an installed version. The extra files show whether the old ones go first.
           installer -pkg build/RHP-Plugins-macOS-*.pkg -target CurrentUserHomeDirectory
-          touch "$folder/Damper.component/Contents/Resources/old"
+          touch "$folder/Components/Damper.component/Contents/Resources/old" "$folder/VST3/Damper.vst3/Contents/Resources/old"
           installer -pkg build/RHP-Plugins-macOS-*.pkg -target CurrentUserHomeDirectory
-          [ ! -e "$folder/Damper.component/Contents/Resources/old" ] || { echo "The old Damper was not replaced"; exit 1; }
+          for plugin in Components/Damper.component VST3/Damper.vst3; do
+            [ ! -e "$folder/$plugin/Contents/Resources/old" ] || { echo "The old $plugin was not replaced"; exit 1; }
+          done
           killall -9 AudioComponentRegistrar || true
           for name in Clutch Damper Telemetry; do
-            plugin="$folder/$name.component"
-            codesign --verify --strict "$plugin"
-            [ "$(stat -f %Su "$plugin")" = "$USER" ] || { echo "$name belongs to someone else"; exit 1; }
-            code() { plutil -extract "AudioComponents.0.$1" raw "$plugin/Contents/Info.plist"; }
+            au="$folder/Components/$name.component"
+            code() { plutil -extract "AudioComponents.0.$1" raw "$au/Contents/Info.plist"; }
             auval -v "$(code type)" "$(code subtype)" "$(code manufacturer)" > "build/$name.txt" 2>&1 || { cat "build/$name.txt"; echo "$name failed in auval"; exit 1; }
             tail -5 "build/$name.txt"
-            build/pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 8 --timeout-ms 300000 --validate "$plugin" > "build/$name.txt" 2>&1 || { cat "build/$name.txt"; echo "$name failed in pluginval"; exit 1; }
-            tail -5 "build/$name.txt"
+            for plugin in "$au" "$folder/VST3/$name.vst3"; do
+              codesign --verify --strict "$plugin"
+              [ "$(stat -f %Su "$plugin")" = "$USER" ] || { echo "$plugin belongs to someone else"; exit 1; }
+              build/pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 8 --timeout-ms 300000 --validate "$plugin" > "build/$name.txt" 2>&1 || { cat "build/$name.txt"; echo "$plugin failed in pluginval"; exit 1; }
+              tail -5 "build/$name.txt"
+            done
           done
       - uses: actions/upload-artifact@v7
         with:

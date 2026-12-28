@@ -3,7 +3,7 @@
 #   include(../Common/PluginKit.cmake)      # before project(): it sets the oldest macOS the plugin runs on
 #   project(MYPLUGIN VERSION 0.1.0 LANGUAGES ${PLUGIN_LANGUAGES})
 #   rhp_plugin(MyPlugin NAME "My Plugin" CODE Abcd SOURCES Source/PluginProcessor.cpp Source/PluginEditor.cpp)
-# Optional: MAKER (manufacturer code, for plugins from before Rhpl), FORMATS (default AU, and VST3 on Windows), and OPTIONS: anything else
+# Optional: MAKER (manufacturer code, for plugins from before Rhpl), FORMATS (default AU and VST3, and only VST3 on Windows), and OPTIONS: anything else
 # juce_add_plugin takes. For another macOS version, set PLUGIN_MACOS before the include.
 # MAKER and CODE never change: saved projects find the plugin by them.
 #
@@ -34,7 +34,7 @@ function(rhp_plugin target)
         if(WIN32)
             set(P_FORMATS VST3)
         else()
-            set(P_FORMATS AU)
+            set(P_FORMATS AU VST3)
         endif()
     endif()
     if(NOT "AU_MAIN_TYPE" IN_LIST P_OPTIONS)
