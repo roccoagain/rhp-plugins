@@ -302,38 +302,51 @@ private:
         view.focus = next.focus;
     }
 
-    // The work on a frame, in small pieces: columns there, rows there and back, columns back.
-    int units() const { return (2 * columns + 3 * rows) / lanes; }
+    // The work on a frame, in small pieces: columns there, rows there and back, columns back. Measured, the three take
+    // 8, 12 and 5 parts of the time, so each gets that share of the hop.
+    int units() const { return (2 * columns + rows) / lanes; }
     void workUntil(int into) {
-        const int due = (int)((int64_t)units() * into / hop), there = columns / lanes, back = there + 3 * rows / lanes;
-        while (unitsDone < due) {
-            if (unitsDone < there) {
+        const int there = columns / lanes, across = rows / lanes;
+        const auto due = [&](int count, int before, int share) {
+            const auto parts = 25 * (int64_t)into - before * (int64_t)hop;
+            return (int)juce::jlimit<int64_t>(0, count, parts * count / (share * (int64_t)hop));
+        };
+        const int until = due(there, 0, 8) + due(across, 8, 12) + due(there, 20, 5);
+        for (; unitsDone < until; ++unitsDone) {
+            if (unitsDone < there)
                 columnsThere(unitsDone * lanes);
-                ++unitsDone;
-            } else if (unitsDone < back) {
-                rowsThereAndBack((unitsDone - there) / 3);
-                unitsDone += 3;
-            } else {
-                columnsBack((unitsDone - back) * lanes);
-                ++unitsDone;
-            }
+            else if (unitsDone < there + across)
+                rowsThereAndBack(unitsDone - there);
+            else
+                columnsBack((unitsDone - there - across) * lanes);
         }
+    }
+    // Swaps the rows and columns of a small square.
+    static void turnOver(const float *__restrict from, float *__restrict to) {
+        for (int i = 0; i < lanes; ++i)
+            for (int k = 0; k < lanes; ++k)
+                to[k * lanes + i] = from[i * lanes + k];
     }
     // Left and right travel as one complex sound. The blur treats both alike, so they come out apart again.
     void columnsThere(int c) {
         for (int r = 0; r < rows; ++r) {
             const int64_t t = frameAt - size / 2 + (int64_t)r * columns + c;
-            for (int k = 0; k < lanes; ++k) {
-                lineRe[(size_t)(r * lanes + k)] = past(0, t + k);
-                lineIm[(size_t)(r * lanes + k)] = past(1, t + k);
+            float *x = lineRe.data() + r * lanes, *y = lineIm.data() + r * lanes;
+            if (const auto a = wrap(t); t >= 0 && t + lanes <= available && a + lanes <= heard[0].size()) {
+                std::copy_n(heard[0].data() + a, lanes, x);
+                std::copy_n(heard[1].data() + a, lanes, y);
+            } else {
+                for (int k = 0; k < lanes; ++k) {
+                    x[k] = past(0, t + k);
+                    y[k] = past(1, t + k);
+                }
             }
         }
         columnFft.run(lineRe.data(), lineIm.data());
-        for (int r = 0; r < rows; ++r)
-            for (int k = 0; k < lanes; ++k) {
-                re[index(r, c + k)] = lineRe[(size_t)(r * lanes + k)];
-                im[index(r, c + k)] = lineIm[(size_t)(r * lanes + k)];
-            }
+        for (int r = 0; r < rows; r += lanes) {
+            turnOver(lineRe.data() + r * lanes, re.data() + index(r, c));
+            turnOver(lineIm.data() + r * lanes, im.data() + index(r, c));
+        }
     }
     void rowsThereAndBack(int group) {
         const auto at = (size_t)(group * columns * lanes);
@@ -366,11 +379,10 @@ private:
         }
     }
     void columnsBack(int c) {
-        for (int r = 0; r < rows; ++r)
-            for (int k = 0; k < lanes; ++k) {
-                lineRe[(size_t)(r * lanes + k)] = re[index(r, c + k)];
-                lineIm[(size_t)(r * lanes + k)] = im[index(r, c + k)];
-            }
+        for (int r = 0; r < rows; r += lanes) {
+            turnOver(re.data() + index(r, c), lineRe.data() + r * lanes);
+            turnOver(im.data() + index(r, c), lineIm.data() + r * lanes);
+        }
         columnFft.run(lineIm.data(), lineRe.data());
         // Only the middle is free of the edges.
         const int first = size / 2 - hop;
