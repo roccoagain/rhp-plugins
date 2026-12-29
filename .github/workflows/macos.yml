@@ -1,10 +1,8 @@
 # Builds and tests the plugins on a Mac, then makes the installer and tries it.
-# The installer is under Artifacts on the run's page. release.yml runs this too, for a tag.
+# The installer is under Artifacts on the run's page. release.yml runs this for a tag. Otherwise it is started by hand:
+# GitHub is often short of Macs, and a job that waits 15 minutes for one fails.
 name: macOS
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
   workflow_call:
 permissions:
