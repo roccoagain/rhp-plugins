@@ -11,7 +11,7 @@ static rhp::Params params() {
     l.add("depth", "Depth", {0, 100, 0.1f}, 0, percent);
     l.add(
         "glide", "Glide", rhp::Params::skewed(0, 8000, 1, 1000), 0,
-        [](float v) { return v < 1000 ? ms(v) : juce::String(v / 1000, 2) + " s"; },
+        [](float v) { return v < 1000 ? juce::String(juce::roundToInt(v)) + " ms" : juce::String(v / 1000, 2) + " s"; },
         [](const juce::String &s) {
             return s.containsIgnoreCase("s") && !s.containsIgnoreCase("ms") ? s.getFloatValue() * 1000
                                                                             : s.getFloatValue();

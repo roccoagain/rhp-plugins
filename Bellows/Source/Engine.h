@@ -65,7 +65,10 @@ class Engine {
 public:
     // Filled in for the window.
     struct View {
-        std::atomic<float> blur{0}, focus{1}; // what is heard right now; blur is -1 to 1
+        std::atomic<float> blur{0}, focus{1};         // what is heard right now; blur is -1 to 1
+        std::array<std::atomic<float>, 8192> sound{}; // the last of what came out, left and right together
+        std::atomic<juce::uint32> soundAt{0};         // where the next sample goes, always counting up
+        std::atomic<float> rate{0};
     } view;
 
     static int hopFor(double rate) { return 1024 << std::max(0, (int)std::lround(std::log2(rate / 48000))); }
@@ -79,6 +82,7 @@ public:
         if (rate == newRate)
             return reset();
         rate = newRate;
+        view.rate = (float)rate;
         hop = hopFor(rate);
         reach = reachFor(rate);
         latency = latencyFor(rate);
@@ -287,6 +291,12 @@ private:
                     wet = gm * (m * wet + dryness * dry);
                 io[c][at + j] = bypassed == 0 ? wet : bypassed == 1 ? dry : wet + bypassed * (dry - wet);
             }
+        }
+        for (int j = 0; j < count; ++j) {
+            const auto k = view.soundAt.load(std::memory_order_relaxed);
+            const float x = channels > 1 ? 0.5f * (io[0][at + j] + io[1][at + j]) : io[0][at + j];
+            view.sound[k % view.sound.size()].store(x, std::memory_order_relaxed);
+            view.soundAt.store(k + 1, std::memory_order_release);
         }
         view.blur = next.blur();
         view.focus = next.focus;

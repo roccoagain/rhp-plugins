@@ -22,7 +22,7 @@ static Buf blurred(const Values &v, const Buf &in, double rate = fs, int block =
         r.set(id, a);
     return r.process(in, block);
 }
-// b from sample "from", moved back by the latency so it lines up with what went in.
+// n samples of b, starting at from.
 static Buf part(const Buf &b, int from, int n) {
     Buf o(b.getNumChannels(), n);
     for (int c = 0; c < b.getNumChannels(); ++c)
@@ -280,6 +280,69 @@ static void presetChecks() {
     }
 }
 
+static void window() {
+    kit::section("Window");
+    Rig r(fs);
+    std::unique_ptr<juce::AudioProcessorEditor> own(r.p.createEditor());
+    auto &ed = dynamic_cast<BellowsEditor &>(*own);
+    auto &lens = ed.lensForTest();
+    auto play = [&](double sec) {
+        auto b = beat(sec);
+        for (int i = 0; i + 1600 <= b.getNumSamples(); i += 1600) {
+            r.run(b, i, 1600, 400);
+            ed.tick();
+        }
+    };
+    auto settle = [&] {
+        for (int i = 0; i < 100; ++i)
+            ed.tick();
+    };
+    // How much of the glass shines, and how much of it is black.
+    auto glass = [&](auto test) {
+        const auto c = lens.getBounds().getTopLeft().toFloat() + lens.centre();
+        return countPixels(snapshot(ed, 1), juce::Rectangle<float>(200, 200).withCentre(c).toNearestInt(), test);
+    };
+    auto bright = [](juce::Colour c) { return c.getBrightness() > 0.75f; };
+    auto black = [](juce::Colour c) { return c.getBrightness() < 0.09f; };
+    settle();
+    check(repaints(ed, 0.5) == 0, "it does not redraw while nothing changes");
+    const int dark = glass(bright);
+    play(2);
+    const int sharpBright = glass(bright), sharpBlack = glass(black);
+    r.set("focus", 0);
+    play(2);
+    const int softBright = glass(bright), softBlack = glass(black);
+    check(sharpBright > dark + 100,
+          "the lights follow the sound (" + juce::String(dark) + " to " + juce::String(sharpBright) + ")");
+    check(softBright < sharpBright / 3 && softBlack < sharpBlack / 2, "out of focus they swell and soften");
+    settle();
+    const int still = glass(black);
+    r.set("focus", 100);
+    settle();
+    check(glass(black) > still * 3 / 2, "it shows the controls while the song is stopped");
+    const auto c = lens.centre();
+    drag(lens, c, c + juce::Point<float>(0, 160));
+    const float pulled = r.p.value("focus");
+    r.p.undo();
+    check(pulled > 30 && pulled < 70 && r.p.value("focus") > 99.9f,
+          "dragging the lens pulls focus, and undo takes it back (" + n1(pulled) + " %)");
+    r.p.loadPreset(factoryPresets()[0]);
+    if (auto *bar = kit::find<ui::PresetBar>(ed)) {
+        bar->next.onClick();
+        ed.tick();
+        check(bar->name.getButtonText() == factoryPresets()[1].name, "the arrow loads the next preset");
+    } else
+        check(false, "preset bar found");
+    ed.setSize(1155, 792);
+    check(snapshot(ed, 1).getWidth() == 1155, "it resizes");
+    const double t = ms([&] {
+                         for (int i = 0; i < 20; ++i)
+                             snapshot(ed, 1);
+                     }) /
+                     20;
+    check(t < 40, "drawing it takes " + n1(t) + " ms");
+}
+
 static void cpu() {
     kit::section("CPU");
 #if JUCE_MAC
@@ -309,6 +372,23 @@ static void cpu() {
 int main(int argc, char **argv) {
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::String what = argc > 1 ? argv[1] : "all";
+    if (what == "snapshot") { // snapshot <folder> <preset>: the window with a demo beat playing
+        const juce::File dir(argc > 2 ? juce::String(argv[2]) : juce::String(KIT_PLUGIN_DIR) + "/Previews");
+        const juce::String name = argc > 3 ? argv[3] : "Start";
+        Rig r(fs);
+        if (!kit::hooks::loadPreset(r.p, name)) {
+            std::cerr << "No preset " << name << "\n";
+            return 1;
+        }
+        std::unique_ptr<juce::AudioProcessorEditor> ed(r.p.createEditor());
+        auto b = beat(4.62);
+        for (int i = 0; i + 1600 <= b.getNumSamples(); i += 1600) {
+            r.run(b, i, 1600, 400);
+            dynamic_cast<BellowsEditor &>(*ed).tick();
+        }
+        std::cout << savePng(snapshot(*ed), dir.getChildFile("Bellows - " + name + ".png")).getFullPathName() << "\n";
+        return 0;
+    }
     auto on = [&](const char *s) { return what == "all" || what == s; };
     if (on("engine"))
         engineChecks();
@@ -318,6 +398,8 @@ int main(int argc, char **argv) {
         plugin();
     if (on("presets"))
         presetChecks();
+    if (on("window"))
+        window();
     if (on("cpu"))
         cpu();
     return summary();

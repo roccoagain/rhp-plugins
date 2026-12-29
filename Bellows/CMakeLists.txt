@@ -7,4 +7,5 @@ rhp_plugin(Bellows
     CODE Blws
     SOURCES
         Source/PluginProcessor.cpp
-        Source/PluginEditor.cpp)
+        Source/PluginEditor.cpp
+        Source/UI/Lens.cpp)
