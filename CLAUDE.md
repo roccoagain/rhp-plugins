@@ -1,6 +1,6 @@
 # Plugins
 
-Audio plugins by Right Half-Plane, the user's company, built with JUCE. One folder each: `Bellows/` (blurs a sound and pulls it back into focus), `Clutch/` (time and volume curves), `Damper/` (resonance suppressor), `Telemetry/` (loudness, key and BPM). A plugin's own CLAUDE.md adds to this one.
+Audio plugins by Right Half-Plane, the user's company, built with JUCE. One folder each: `Bokeh/` (blurs a sound and pulls it back into focus), `Clutch/` (time and volume curves), `Damper/` (resonance suppressor), `Telemetry/` (loudness, key and BPM). A plugin's own CLAUDE.md adds to this one.
 
 - Everything shared is in `Common/`. Look there before writing a host, signal, meter, control or colour. If two plugins could use something, it belongs there.
 - `JUCE/` is a submodule pinned to a release. Never edit it. After cloning, run `git submodule update --init`.
@@ -100,6 +100,6 @@ Controls make undo steps by themselves. In code, hold `const auto both = p.step(
 
 ## Starting a new plugin
 1. Copy `CMakeLists.txt` and the four scripts from the closest plugin, and change the names. Leave out `MAKER`, which only the older plugins need.
-2. Pick a new `CODE`. Taken, including by plugins that are gone: Bktk, Blm1, Blst, Blws, Dplr, Dscn, Dtm1, Flt1, Kydt, Ptch, Tlmy.
+2. Pick a new `CODE`. Taken, including by plugins that are gone: Bktk, Blm1, Blst, Bokh, Dplr, Dscn, Dtm1, Flt1, Kydt, Ptch, Tlmy.
 3. Derive the processor from `Common/Plugin/` and the window from `ui::Window`.
 4. In `Tests/Main.cpp`, include `Kit.h` and add the usual sections, plus a `snapshot` command that saves the window with audio playing. With presets, add `Tests/KitHooks.h` (Damper's is two includes; Clutch's shows how to do it by hand). Once anything is saved, add a `saved` section.

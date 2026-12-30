@@ -15,7 +15,7 @@
 // amounts are the same in every copy of the plugin and are scaled by one number, the blur. So two blurs in a row add
 // up, and a blur followed by its opposite gives back the original, even when other sounds were mixed in between. That
 // is what lets one copy on a bus bring one track into focus.
-namespace bellows {
+namespace bokeh {
 struct Settings {
     float focus = 1, depth = 1; // where the lens is set and where the sound is, 1 = closest: sharp when equal
     float glide = 0;            // seconds the focus takes to arrive
@@ -409,4 +409,4 @@ private:
     float bypassed = 0;
     bool fresh = true;
 };
-} // namespace bellows
+} // namespace bokeh

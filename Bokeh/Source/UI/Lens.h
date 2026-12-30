@@ -7,7 +7,7 @@
 // bright as it is loud, and out of focus the points swell into soft discs like lights behind a camera lens.
 class Lens : public juce::Slider {
 public:
-    explicit Lens(BellowsProcessor &);
+    explicit Lens(BokehProcessor &);
     void refresh(); // on every tick of the window
     void paint(juce::Graphics &) override;
     void resized() override;
@@ -26,7 +26,7 @@ private:
     void drawRing(juce::Graphics &) const;
     void drawLights(juce::Graphics &) const;
 
-    BellowsProcessor &p;
+    BokehProcessor &p;
     std::vector<Light> lights;
     juce::dsp::FFT fft{12};
     std::vector<float> window, spectrum;

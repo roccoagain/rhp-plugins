@@ -1,4 +1,6 @@
-# Bellows
+# Bokeh
+Called Bellows while it was being made. No release had that name, so nothing uses it.
+
 Blurs a sound the way a lens blurs a picture, and can undo it. Every frequency is moved up to 0.36 s earlier or later, each by its own fixed amount, and nothing else changes.
 - `Source/Engine.h` is all the DSP. `Scatter` holds the amounts. **Never change them once a version is out:** every copy has to use the same ones, or a copy on the master can't undo the blur of one on a track, and old songs would sound different.
 - Blur is 1 - Depth - Focus, from -1 to 1. Blurs add up along the way to the master, and 0 returns the input to the last bit. So a track with Depth 40 is sharp when the master's Focus is at 60. Keep lows has to be the same on both.

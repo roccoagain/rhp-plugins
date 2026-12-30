@@ -24,7 +24,7 @@ static rhp::Params params() {
     return l;
 }
 
-BellowsProcessor::BellowsProcessor() : PresetProcessor("Bellows", "BELLOWS", params(), factoryPresets(), {"bypass"}) {
+BokehProcessor::BokehProcessor() : PresetProcessor("Bokeh", "BOKEH", params(), factoryPresets(), {"bypass"}) {
     pFocus = raw("focus");
     pDepth = raw("depth");
     pGlide = raw("glide");
@@ -34,19 +34,19 @@ BellowsProcessor::BellowsProcessor() : PresetProcessor("Bellows", "BELLOWS", par
     state.getParameter("focus")->addListener(&focusHeld);
     state.getParameter("depth")->addListener(&depthHeld);
 }
-BellowsProcessor::~BellowsProcessor() {
+BokehProcessor::~BokehProcessor() {
     state.getParameter("focus")->removeListener(&focusHeld);
     state.getParameter("depth")->removeListener(&depthHeld);
 }
 
-void BellowsProcessor::prepareToPlay(double rate, int) {
+void BokehProcessor::prepareToPlay(double rate, int) {
     engine.prepare(rate);
-    setLatencySamples(bellows::Engine::latencyFor(rate));
+    setLatencySamples(bokeh::Engine::latencyFor(rate));
 }
 
-void BellowsProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &) {
+void BokehProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &) {
     juce::ScopedNoDenormals noDenormals;
-    bellows::Settings s;
+    bokeh::Settings s;
     s.focus = *pFocus * 0.01f;
     s.depth = 1 - *pDepth * 0.01f;
     s.glide = *pGlide * 0.001f;
@@ -59,5 +59,5 @@ void BellowsProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Midi
         engine.process(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples(), s);
 }
 
-juce::AudioProcessorEditor *BellowsProcessor::createEditor() { return new BellowsEditor(*this); }
-juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new BellowsProcessor(); }
+juce::AudioProcessorEditor *BokehProcessor::createEditor() { return new BokehEditor(*this); }
+juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new BokehProcessor(); }

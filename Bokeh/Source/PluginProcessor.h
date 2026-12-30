@@ -2,17 +2,17 @@
 #include "Engine.h"
 #include "Presets.h"
 
-class BellowsProcessor : public rhp::PresetProcessor {
+class BokehProcessor : public rhp::PresetProcessor {
 public:
-    BellowsProcessor();
-    ~BellowsProcessor() override;
+    BokehProcessor();
+    ~BokehProcessor() override;
     void prepareToPlay(double, int) override;
     void reset() override { engine.reset(); }
     void processBlock(juce::AudioBuffer<float> &, juce::MidiBuffer &) override;
     juce::AudioProcessorEditor *createEditor() override;
-    double getTailLengthSeconds() const override { return bellows::Scatter::most + 0.1; }
+    double getTailLengthSeconds() const override { return bokeh::Scatter::most + 0.1; }
 
-    const bellows::Engine::View &view() const { return engine.view; }
+    const bokeh::Engine::View &view() const { return engine.view; }
 
 private:
     // Knows whether a control is held by hand. A host playing automation never says so.
@@ -21,8 +21,8 @@ private:
         void parameterValueChanged(int, float) override {}
         void parameterGestureChanged(int, bool starting) override { now = starting; }
     };
-    bellows::Engine engine;
+    bokeh::Engine engine;
     Held focusHeld, depthHeld;
     std::atomic<float> *pFocus, *pDepth, *pGlide, *pLows, *pMix, *pBypass;
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BellowsProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BokehProcessor)
 };

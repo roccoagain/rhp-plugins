@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Bellows, Clutch, Damper, Telemetry]
+        plugin: [Bokeh, Clutch, Damper, Telemetry]
     defaults:
       run:
         shell: bash
@@ -92,7 +92,7 @@ jobs:
             $p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
             if ($p.ExitCode) { throw "The installer failed: $($p.ExitCode)" }
           }
-          foreach ($name in "Bellows", "Clutch", "Damper", "Telemetry") {
+          foreach ($name in "Bokeh", "Clutch", "Damper", "Telemetry") {
             $vst3 = "$env:CommonProgramFiles\VST3\$name.vst3"
             if (-not (Test-Path $vst3)) { throw "$vst3 was not installed" }
             $p = Start-Process build\pluginval\pluginval.exe "--strictness-level 8 --timeout-ms 300000 --validate `"$vst3`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "build\$name.txt"
@@ -100,7 +100,7 @@ jobs:
             if ($p.ExitCode) { Get-Content "build\$name.txt"; throw "$name failed in pluginval" }
           }
           Start-Process "$env:ProgramFiles\Right Half-Plane\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
-          foreach ($name in "Bellows", "Clutch", "Damper", "Telemetry") {
+          foreach ($name in "Bokeh", "Clutch", "Damper", "Telemetry") {
             if (Test-Path "$env:CommonProgramFiles\VST3\$name.vst3") { throw "$name was left behind" }
           }
       - uses: actions/upload-artifact@v7
