@@ -1,5 +1,5 @@
-# Bokeh
-Called Bellows while it was being made. No release had that name, so nothing uses it.
+# Diopter
+Called Bellows, then Bokeh, while it was being made. No release had those names, so nothing uses them.
 
 Blurs a sound the way a lens blurs a picture, and can undo it. Every frequency is moved up to 0.36 s earlier or later, each by its own fixed amount, and nothing else changes.
 - `Source/Engine.h` is all the DSP. `Scatter` holds the amounts. **Never change them once a version is out:** every copy has to use the same ones, or a copy on the master can't undo the blur of one on a track, and old songs would sound different.

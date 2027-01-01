@@ -2,7 +2,7 @@
 
 static constexpr float from = -2.356194f, to = 2.356194f; // the ring, from its top
 
-Lens::Lens(BokehProcessor &pr)
+Lens::Lens(DiopterProcessor &pr)
     : p(pr), window((size_t)fft.getSize()), spectrum((size_t)fft.getSize() * 2),
       link(*pr.state.getParameter("focus"), *this) {
     setSliderStyle(RotaryHorizontalVerticalDrag);

@@ -16,11 +16,11 @@ Draw one curve to bend time and another to shape volume, looping in step with th
 
 <img src="Screenshots/clutch.png" width="800" alt="Clutch: a time curve and a volume curve drawn over the waveform, with a row of knobs below">
 
-## Bokeh
+## Diopter
 
 Pulls a sound in and out of focus, like a camera lens. Out of focus it melts into a soft wash without changing its tone or loudness. Blur a whole song and snap it sharp on the drop, or blur single tracks and bring them back with a second copy on the master.
 
-<img src="Screenshots/bokeh.png" width="620" alt="Bokeh: points of light swelling into soft discs inside a big round Focus control, with four knobs beside it">
+<img src="Screenshots/diopter.png" width="620" alt="Diopter: points of light swelling into soft discs inside a big round Focus control, with four knobs beside it">
 
 ## Telemetry
 

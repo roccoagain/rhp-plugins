@@ -11,7 +11,7 @@ WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 NUMBER="$VERSION"; [[ "$NUMBER" =~ ^[0-9.]+$ ]] || NUMBER=0
 CHOICES=; LINES=
 
-for NAME in Damper Clutch Bokeh Telemetry; do
+for NAME in Damper Clutch Diopter Telemetry; do
     ID="$(echo "$NAME" | tr '[:upper:]' '[:lower:]')"; REFS=; PKGS=
     # Each format is a package of its own, and one choice in the installer covers both.
     for EXT in component vst3; do

@@ -24,7 +24,7 @@ static rhp::Params params() {
     return l;
 }
 
-BokehProcessor::BokehProcessor() : PresetProcessor("Bokeh", "BOKEH", params(), factoryPresets(), {"bypass"}) {
+DiopterProcessor::DiopterProcessor() : PresetProcessor("Diopter", "DIOPTER", params(), factoryPresets(), {"bypass"}) {
     pFocus = raw("focus");
     pDepth = raw("depth");
     pGlide = raw("glide");
@@ -34,19 +34,19 @@ BokehProcessor::BokehProcessor() : PresetProcessor("Bokeh", "BOKEH", params(), f
     state.getParameter("focus")->addListener(&focusHeld);
     state.getParameter("depth")->addListener(&depthHeld);
 }
-BokehProcessor::~BokehProcessor() {
+DiopterProcessor::~DiopterProcessor() {
     state.getParameter("focus")->removeListener(&focusHeld);
     state.getParameter("depth")->removeListener(&depthHeld);
 }
 
-void BokehProcessor::prepareToPlay(double rate, int) {
+void DiopterProcessor::prepareToPlay(double rate, int) {
     engine.prepare(rate);
-    setLatencySamples(bokeh::Engine::latencyFor(rate));
+    setLatencySamples(diopter::Engine::latencyFor(rate));
 }
 
-void BokehProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &) {
+void DiopterProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &) {
     juce::ScopedNoDenormals noDenormals;
-    bokeh::Settings s;
+    diopter::Settings s;
     s.focus = *pFocus * 0.01f;
     s.depth = 1 - *pDepth * 0.01f;
     s.glide = *pGlide * 0.001f;
@@ -59,5 +59,5 @@ void BokehProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
         engine.process(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples(), s);
 }
 
-juce::AudioProcessorEditor *BokehProcessor::createEditor() { return new BokehEditor(*this); }
-juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new BokehProcessor(); }
+juce::AudioProcessorEditor *DiopterProcessor::createEditor() { return new DiopterEditor(*this); }
+juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new DiopterProcessor(); }

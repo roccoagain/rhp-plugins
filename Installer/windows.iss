@@ -33,20 +33,20 @@ Name: custom; Description: "Choose plugins"; Flags: iscustom
 [Components]
 Name: damper; Description: "Damper"; Types: all
 Name: clutch; Description: "Clutch"; Types: all
-Name: bokeh; Description: "Bokeh"; Types: all
+Name: diopter; Description: "Diopter"; Types: all
 Name: telemetry; Description: "Telemetry"; Types: all
 
 ; A .vst3 is a folder. The old one goes first, so nothing from it is left behind.
 [InstallDelete]
 Type: filesandordirs; Name: "{#Vst3}\Damper.vst3"; Components: damper
 Type: filesandordirs; Name: "{#Vst3}\Clutch.vst3"; Components: clutch
-Type: filesandordirs; Name: "{#Vst3}\Bokeh.vst3"; Components: bokeh
+Type: filesandordirs; Name: "{#Vst3}\Diopter.vst3"; Components: diopter
 Type: filesandordirs; Name: "{#Vst3}\Telemetry.vst3"; Components: telemetry
 
 [Files]
 Source: "{#Built}\Damper.vst3\*"; DestDir: "{#Vst3}\Damper.vst3"; Components: damper; Flags: recursesubdirs ignoreversion
 Source: "{#Built}\Clutch.vst3\*"; DestDir: "{#Vst3}\Clutch.vst3"; Components: clutch; Flags: recursesubdirs ignoreversion
-Source: "{#Built}\Bokeh.vst3\*"; DestDir: "{#Vst3}\Bokeh.vst3"; Components: bokeh; Flags: recursesubdirs ignoreversion
+Source: "{#Built}\Diopter.vst3\*"; DestDir: "{#Vst3}\Diopter.vst3"; Components: diopter; Flags: recursesubdirs ignoreversion
 Source: "{#Built}\Telemetry.vst3\*"; DestDir: "{#Vst3}\Telemetry.vst3"; Components: telemetry; Flags: recursesubdirs ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "License.txt"; Flags: ignoreversion
 Source: "..\Common\UI\Fonts\OFL.txt"; DestDir: "{app}"; DestName: "Font license.txt"; Flags: ignoreversion

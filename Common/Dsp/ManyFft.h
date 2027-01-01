@@ -4,7 +4,7 @@
 #include <vector>
 
 // Works out eight Fourier transforms of the same size at once, which takes little longer than one. For long transforms
-// split into many short ones, so the work can be spread out over time (Bokeh).
+// split into many short ones, so the work can be spread out over time (Diopter).
 namespace dsp {
 class ManyFft {
 public:

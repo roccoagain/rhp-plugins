@@ -1,10 +1,10 @@
 #include "PluginEditor.h"
 #include <PresetMenu.h>
 
-BokehEditor::BokehEditor(BokehProcessor &pr)
+DiopterEditor::DiopterEditor(DiopterProcessor &pr)
     : Window(pr, 770, 528), p(pr), lens(pr),
       depth(pr.state, "depth", "Depth",
-            "How far back this sound is. Another Bokeh after it brings it back when their Depth and Focus add up to "
+            "How far back this sound is. Another Diopter after it brings it back when their Depth and Focus add up to "
             "100 %."),
       glide(pr.state, "glide", "Glide", "How long the focus takes to follow."),
       keepLows(pr.state, "keeplows", "Keep lows", "Everything below this stays sharp."),
@@ -17,7 +17,7 @@ BokehEditor::BokehEditor(BokehProcessor &pr)
     startTimerHz(30);
 }
 
-void BokehEditor::layout() {
+void DiopterEditor::layout() {
     presets.setBounds(152, 12, 404, 30);
     bypass.setBounds(W - 90, 12, 74, 30);
     lens.setBounds(16, 58, 2 * 206 + 20, 454);
@@ -28,13 +28,13 @@ void BokehEditor::layout() {
         ++i;
     }
 }
-void BokehEditor::draw(juce::Graphics &g) {
-    ::draw::title(g, "Bokeh");
+void DiopterEditor::draw(juce::Graphics &g) {
+    ::draw::title(g, "Diopter");
     g.setColour(col::dim);
     g.setFont(Look::text(13));
     g.drawFittedText(notice, {566, 8, 108, 38}, juce::Justification::centredLeft, 2, 0.8f);
 }
-void BokehEditor::tick() {
+void DiopterEditor::tick() {
     lens.refresh();
     presets.show(p.presetName(), p.edited(), p.canUndo(), p.canRedo());
     notice = message();

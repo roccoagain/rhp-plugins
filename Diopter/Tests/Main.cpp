@@ -6,7 +6,7 @@
 using namespace kit;
 
 constexpr double fs = 48000;
-using Rig = Host<BokehProcessor>;
+using Rig = Host<DiopterProcessor>;
 using Values = std::vector<std::pair<const char *, float>>;
 static juce::String n1(double v) { return juce::String(v, 1); }
 static bool finite(const Buf &b) {
@@ -59,7 +59,7 @@ static void engineChecks() {
         check(away > -1 && e < -50, name + "a second copy brings it back (" + n1(away) + " dB, then " + n1(e) + ")");
     }
     const auto in = music(fs, 4, 0.4f);
-    const int lat = bokeh::Engine::latencyFor(fs);
+    const int lat = diopter::Engine::latencyFor(fs);
     const Values half{{"focus", 40}, {"keeplows", 100}};
     const auto a = blurred(half, in);
     check(difference(a, blurred(half, in, fs, 0)) < 1e-6 && difference(a, blurred(half, in, fs, 1)) < 1e-6,
@@ -78,7 +78,7 @@ static void engineChecks() {
 
 static void soundChecks() {
     kit::section("Sound");
-    const int lat = bokeh::Engine::latencyFor(fs), sec = (int)fs;
+    const int lat = diopter::Engine::latencyFor(fs), sec = (int)fs;
     const auto in = music(fs, 10, 0.3f);
     const auto far = blurred({{"focus", 0}}, in);
     {
@@ -253,11 +253,11 @@ static void plugin() {
                     return i;
             return x1.getNumSamples();
         };
-        const int hand = heardAfter(true), host = heardAfter(false), lat = bokeh::Engine::latencyFor(fs);
+        const int hand = heardAfter(true), host = heardAfter(false), lat = diopter::Engine::latencyFor(fs);
         check(hand < 4000 && std::abs(host - lat) < 200,
               "by hand it answers in " + n1(hand / 48.0) + " ms, automation stays in time");
     }
-    const auto f = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/test.bokeh");
+    const auto f = juce::File(KIT_PLUGIN_DIR).getChildFile("build/tmp/test.diopter");
     Rig v(fs);
     check(r.p.savePreset(f) && v.p.loadPreset(f) && std::abs(v.p.value("focus") - 31) < 0.1 && !v.p.edited(),
           "saves a preset and loads it back");
@@ -284,7 +284,7 @@ static void window() {
     kit::section("Window");
     Rig r(fs);
     std::unique_ptr<juce::AudioProcessorEditor> own(r.p.createEditor());
-    auto &ed = dynamic_cast<BokehEditor &>(*own);
+    auto &ed = dynamic_cast<DiopterEditor &>(*own);
     auto &lens = ed.lensForTest();
     auto play = [&](double sec) {
         auto b = beat(sec);
@@ -385,9 +385,9 @@ int main(int argc, char **argv) {
         auto b = beat(4.62);
         for (int i = 0; i + 1600 <= b.getNumSamples(); i += 1600) {
             r.run(b, i, 1600, 400);
-            dynamic_cast<BokehEditor &>(*ed).tick();
+            dynamic_cast<DiopterEditor &>(*ed).tick();
         }
-        std::cout << savePng(snapshot(*ed), dir.getChildFile("Bokeh - " + name + ".png")).getFullPathName() << "\n";
+        std::cout << savePng(snapshot(*ed), dir.getChildFile("Diopter - " + name + ".png")).getFullPathName() << "\n";
         return 0;
     }
     auto on = [&](const char *s) { return what == "all" || what == s; };
