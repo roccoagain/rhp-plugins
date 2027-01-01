@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Clutch, Damper, Telemetry]
+        plugin: [Diopter, Clutch, Damper, Telemetry]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -105,7 +105,7 @@ jobs:
             [ ! -e "$folder/$plugin/Contents/Resources/old" ] || { echo "The old $plugin was not replaced"; exit 1; }
           done
           killall -9 AudioComponentRegistrar || true
-          for name in Clutch Damper Telemetry; do
+          for name in Diopter Clutch Damper Telemetry; do
             au="$folder/Components/$name.component"
             code() { plutil -extract "AudioComponents.0.$1" raw "$au/Contents/Info.plist"; }
             auval -v "$(code type)" "$(code subtype)" "$(code manufacturer)" > "build/$name.txt" 2>&1 || { cat "build/$name.txt"; echo "$name failed in auval"; exit 1; }

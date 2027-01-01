@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes the macOS installer, build/RHP-Plugins-macOS-<version>.pkg. .github/workflows/macos.yml runs it.
-# Usage: Installer/macos.sh <version> <folder with Clutch, Damper and Telemetry, each as .component and .vst3>
+# Usage: Installer/macos.sh <version> <folder with every plugin, each as .component and .vst3>
 # It installs for the current user, so no password is needed. The Audio Units go where install.sh puts them, so the two replace each other.
 # The plugins are only signed "ad-hoc": without an Apple Developer membership macOS warns about the installer.
 set -e
@@ -11,7 +11,7 @@ WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 NUMBER="$VERSION"; [[ "$NUMBER" =~ ^[0-9.]+$ ]] || NUMBER=0
 CHOICES=; LINES=
 
-for NAME in Damper Clutch Telemetry; do
+for NAME in Damper Clutch Diopter Telemetry; do
     ID="$(echo "$NAME" | tr '[:upper:]' '[:lower:]')"; REFS=; PKGS=
     # Each format is a package of its own, and one choice in the installer covers both.
     for EXT in component vst3; do
